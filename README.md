@@ -22,7 +22,8 @@ MIDI generation first; FM, granular and the advanced sampler after that.
 
 Two more specifications are recorded: `docs/DRUMS_BASS_SPEC.md` (generative drum
 machine and bassline engine) and the arpeggiator specification folded into the
-theory and arpeggiator engines.
+theory and arpeggiator engines. `docs/ACCEPTANCE.md` maps the specification's own
+acceptance list to the test that covers each item, or says what is missing.
 
 A second specification, `docs/PLUGIN_HOSTING_SPEC.md`, asks for plugin hosting
 (VST3, AU, CLAP), live MIDI keyboards, a mixer and audio engine, recording and
@@ -105,6 +106,7 @@ Render the engine's own audio (no external renderer, no DAW):
 
 ```sh
 ./build/genesis_render --seed 20261210 --bpm 124 --bars 8 --out /tmp/out
+./build/genesis_render --groove --bass "Rolling Bass" --seed 20261210 --out /tmp/out   # a generated groove
 # /tmp/out/genesis-instrument.wav plus tonal and drum stems
 ```
 

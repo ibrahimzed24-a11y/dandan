@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.16.1 — the groove plays
+
+Added:
+
+* `genesis_render --groove`: renders a generated groove (drums, bass, arpeggio)
+  through the built-in instrument and writes a WAV, with stems. The drum part is
+  level-matched to the tonal part by a measured factor instead of being left
+  buried under it.
+* `docs/ACCEPTANCE.md`: the specification's acceptance list mapped to the test
+  that covers each item, with the uncovered ones named.
+
 ## 0.16.0 — the full groove generator
 
 Added:

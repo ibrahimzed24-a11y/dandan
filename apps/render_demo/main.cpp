@@ -3,6 +3,9 @@
 // Builds the five-engine project, splits it into a tonal part and a percussion
 // part, renders both with the built-in instrument, mixes them and writes a WAV.
 // No external renderer is involved: the sound comes from engine/instrument.
+#include "genesis/bassline/bassline.hpp"
+#include "genesis/drums/drums.hpp"
+#include "genesis/groove/groove.hpp"
 #include "genesis/instrument/synth.hpp"
 #include "genesis/midi/writer.hpp"
 #include "genesis/project/project.hpp"
@@ -28,6 +31,8 @@ struct Options {
     int bars = 8;
     std::string out_dir = ".";
     bool intelligence = true;
+    bool groove = false;             // render the full groove generator instead of the project
+    std::string bass_type = "Rolling Bass";
 };
 
 void usage() {
@@ -38,7 +43,9 @@ void usage() {
         "  --scale NAME  scale (default natural_minor)\n"
         "  --bpm N       tempo (default 124)\n"
         "  --bars N      length (default 8)\n"
-        "  --out DIR     output directory (default .)\n");
+        "  --out DIR     output directory (default .)\n"
+        "  --groove      render the full groove generator (drums, bass, arp) instead\n"
+        "  --bass TYPE   bassline type for --groove (default 'Rolling Bass')\n");
 }
 
 double rms_of(const genesis::instrument::RenderResult& render) {
@@ -100,6 +107,10 @@ int main(int argc, char** argv) {
             options.bars = std::atoi(next("--bars"));
         } else if (flag == "--out") {
             options.out_dir = next("--out");
+        } else if (flag == "--groove") {
+            options.groove = true;
+        } else if (flag == "--bass") {
+            options.bass_type = next("--bass");
         } else {
             std::fprintf(stderr, "unknown option %s\n", flag.c_str());
             return 2;
@@ -161,7 +172,69 @@ int main(int argc, char** argv) {
     project.intelligence.enabled = options.intelligence;
 
     genesis::project::regenerate(project);
-    const auto sequence = genesis::project::build_sequence(project);
+    auto sequence = genesis::project::build_sequence(project);
+
+    if (options.groove) {
+        genesis::groove::Request request;
+        request.key = project.key;
+        request.seed = options.seed;
+        request.bars = options.bars;
+        request.bpm = options.bpm;
+        request.ppq = project.ppq;
+        request.swing = 0.0;
+        request.harmony.bars = options.bars;
+        request.harmony.progression = {0, 5, 3, 4};
+        request.harmony.beats_per_chord = 4;
+        request.harmony.voices = 3;
+        request.harmony.low_pitch = 48;
+        request.harmony.high_pitch = 76;
+        request.drums.bars = options.bars;
+        request.drums.hat_pulses = 8;
+        request.drums.polyrhythm_steps = 12;
+        const auto parsed_type = genesis::bassline::parse_bass_type(options.bass_type);
+        if (!parsed_type.has_value()) {
+            std::fprintf(stderr, "unrecognised bass type '%s'\n", options.bass_type.c_str());
+            return 2;
+        }
+        request.bass = genesis::bassline::preset(*parsed_type);
+        request.arp.order = genesis::arpeggiator::Order::UpDown;
+        request.arp.division = 4;
+        request.arp.gate = 0.4;
+        request.arp_octaves = 1;
+        if (!request.validate(&error)) {
+            std::fprintf(stderr, "groove request invalid: %s\n", error.c_str());
+            return 1;
+        }
+        const auto groove = genesis::groove::generate(request);
+        genesis::midi::MidiSequence built;
+        built.ppq = request.ppq;
+        built.bpm = request.bpm;
+        built.beats_per_bar = request.beats_per_bar;
+        built.beat_unit = request.beat_unit;
+        genesis::midi::CompileOptions drum_options;
+        drum_options.ppq = request.ppq;
+        drum_options.track = 0;
+        drum_options.name = "Drums";
+        built.tracks.push_back(genesis::midi::compile_pattern(groove.drums.to_pattern(), drum_options));
+        genesis::midi::CompileOptions bass_options;
+        bass_options.ppq = request.ppq;
+        bass_options.track = 1;
+        bass_options.name = "Bass";
+        built.tracks.push_back(genesis::midi::compile_pattern(groove.bass, bass_options));
+        genesis::midi::CompileOptions arp_options;
+        arp_options.ppq = request.ppq;
+        arp_options.track = 2;
+        arp_options.name = "Arp";
+        built.tracks.push_back(genesis::midi::compile_pattern(groove.arp, arp_options));
+        if (!built.validate(&error)) {
+            std::fprintf(stderr, "groove sequence invalid: %s\n", error.c_str());
+            return 1;
+        }
+        std::printf("groove: %zu drum channels, %zu bass notes, %zu arp notes, %zu chord spans\n",
+                    groove.drums.channels.size(), groove.bass.notes.size(), groove.arp.notes.size(),
+                    groove.progression.chords.size());
+        sequence = built;
+    }
 
     // Two instruments: a saw for the tonal parts, noise with a fast decay for the
     // drums. Both come from the same synth engine.
@@ -193,14 +266,26 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    // The noise kit is far quieter than the sustained tonal part, so the two
+    // parts are matched by level before the mix. The factor is measured, not
+    // guessed, and printed.
+    const double tonal_rms = rms_of(tonal_render);
+    const double drum_rms = rms_of(drum_render);
+    const double drum_match = drum_rms > 0.0 ? std::clamp(0.55 * tonal_rms / drum_rms, 1.0, 8.0) : 1.0;
+    genesis::instrument::RenderResult drum_scaled = drum_render;
+    for (std::size_t i = 0; i < drum_scaled.frames; ++i) {
+        drum_scaled.left[i] = static_cast<float>(static_cast<double>(drum_scaled.left[i]) * drum_match);
+        drum_scaled.right[i] = static_cast<float>(static_cast<double>(drum_scaled.right[i]) * drum_match);
+    }
+
     genesis::instrument::RenderResult mix;
     mix.sample_rate = tonal.sample_rate;
     mix.frames = std::min(tonal_render.frames, drum_render.frames);
     mix.left.assign(mix.frames, 0.0f);
     mix.right.assign(mix.frames, 0.0f);
     for (std::size_t i = 0; i < mix.frames; ++i) {
-        mix.left[i] = tonal_render.left[i] + drum_render.left[i];
-        mix.right[i] = tonal_render.right[i] + drum_render.right[i];
+        mix.left[i] = tonal_render.left[i] + drum_scaled.left[i];
+        mix.right[i] = tonal_render.right[i] + drum_scaled.right[i];
         mix.peak = std::max(mix.peak, std::fabs(static_cast<double>(mix.left[i])));
     }
     // Bring the mix up to a usable level with a soft clip instead of a plain
@@ -259,17 +344,18 @@ int main(int argc, char** argv) {
 
     std::error_code fs_error;
     std::filesystem::create_directories(options.out_dir, fs_error);
-    const std::string wav_path = options.out_dir + "/genesis-instrument.wav";
+    const std::string wav_path = options.out_dir + (options.groove ? "/genesis-groove.wav" : "/genesis-instrument.wav");
     if (!genesis::instrument::write_wav(wav_path, mix, &error)) {
         std::fprintf(stderr, "%s\n", error.c_str());
         return 1;
     }
 
     // Stems, so the mix can be checked part by part rather than trusted as a whole.
-    const std::string tonal_path = options.out_dir + "/genesis-instrument-tonal.wav";
-    const std::string drum_path = options.out_dir + "/genesis-instrument-drums.wav";
+    const std::string stem_prefix = options.groove ? "/genesis-groove" : "/genesis-instrument";
+    const std::string tonal_path = options.out_dir + stem_prefix + "-tonal.wav";
+    const std::string drum_path = options.out_dir + stem_prefix + "-drums.wav";
     genesis::instrument::RenderResult tonal_stem = tonal_render;
-    genesis::instrument::RenderResult drum_stem = drum_render;
+    genesis::instrument::RenderResult drum_stem = drum_scaled;
     for (auto* stem : {&tonal_stem, &drum_stem}) {
         const double stem_drive = stem->peak > 0.0 ? 2.4 / stem->peak : 1.0;
         stem->peak = 0.0;
@@ -289,8 +375,8 @@ int main(int argc, char** argv) {
     std::printf("  seed        : %llu\n", static_cast<unsigned long long>(options.seed));
     std::printf("  key         : %s, %.1f bpm, %d bars\n", project.key.name().c_str(), project.bpm, options.bars);
     std::printf("  instrument  : saw + ADSR + state-variable low-pass, noise kit on channel 10\n");
-    std::printf("  parts       : tonal %.2f rms, drums %.2f rms (soft clip at the end, drive %.2fx)\n",
-                rms_of(tonal_render), rms_of(drum_render), drive);
+    std::printf("  parts       : tonal %.3f rms, drums %.3f rms matched %.2fx (soft clip at the end, drive %.2fx)\n",
+                tonal_rms, drum_rms, drum_match, drive);
     std::printf("  notes       : %llu on, %llu off, peak voices %d\n",
                 static_cast<unsigned long long>(mix.note_ons), static_cast<unsigned long long>(mix.note_offs),
                 mix.peak_voices);
