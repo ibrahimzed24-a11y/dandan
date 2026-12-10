@@ -132,8 +132,10 @@ as working elsewhere in the repository.
    instead of stepping, and the conversion is closed form rather than approximated. What
    is now in place: the project file carries a tempo map, ramps included, and the render's
    MIDI export writes it, so a saved piece can carry a ramp and an exported file follows it.
-   What is still missing is a way to author one without editing JSON: no flag, control or
-   generator creates a tempo map yet, and the app still writes one tempo.
+   `genesis_render --tempo-ramp A:B` authors one, so it can be created, saved and exported
+   without editing JSON. What is still missing: the audio render ignores the map. The renderer
+   works from the patterns at the project's own bpm, so a ramped piece sounds at one tempo
+   while its MIDI file carries the ramp, and nothing in the engine plays a map back to audio.
    `set_tempo()` re-anchors at the current position and is safe, but it is a global
    change.
 8. **No time-signature changes during playback.** The meter is fixed per

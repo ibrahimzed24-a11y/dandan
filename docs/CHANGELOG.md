@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.19.33 — A tempo ramp can be authored, saved and exported from the render app
+
+`genesis_render` takes `--tempo-ramp A:B`, which writes a two-point tempo map into the
+project (ramping from A to B across the piece), so the map is saved in the project file and
+written into the exported MIDI.
+
+Measured on the 16-bar piece, `--tempo-ramp 124:96`: the exported `.mid` carries 65 tempo
+events, the first at 124.0 bpm and the last at 96.0, stepping by beat (124.0, 123.6, 123.1,
+122.7, 122.2, 121.8 ... 96.9, 96.4, 96.0). What does not follow the map: the audio render.
+The renderer works from the patterns at the project's own bpm, so the WAV is 31.97 s whether
+or not a map is set, and the map reaches the MIDI file, not the audio. That gap is in
+KNOWN_ISSUES 7.
+
+No new tests: the map itself, its saving and its export are covered by the five tests added
+with 0.19.32; this release is the flag that authors one.
+
 ## 0.19.32 — The project file carries a tempo map
 
 `Project` gained `tempo`: a list of tempo points with the ramp flag, saved inside the existing

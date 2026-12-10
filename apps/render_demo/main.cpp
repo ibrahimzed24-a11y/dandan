@@ -56,6 +56,7 @@ struct Options {
     double context_lift = 0.0;       // how much the shared context's tension lifts bass density
     double context_gate = 0.0;       // how much the context's tension lengthens the arp gate
     int context_register = 0;        // octaves the context moves the melody's window by (0 = off)
+    std::string tempo_ramp;          // "from:to" bpm, ramped across the whole piece
 };
 
 void usage() {
@@ -77,6 +78,7 @@ void usage() {
         "  --arp-preset NAME   voice preset for the arp part (default pluck)\n"
         "  --drum-preset NAME  voice preset for the drum part (default perc)\n"
         "  --context-lift X  let the shared context lift bass density by tension (0..1)\n"
+        "  --tempo-ramp A:B  ramp the tempo from A to B bpm across the whole piece\n"
         "  --context-gate X  let the context's tension lengthen arp notes by bar (0..1)\n"
         "  --context-register N  let the context own the melody register, moved N octaves\n"
         "  --old-instrument  play every part with the old synth instead of the voice\n");
@@ -204,6 +206,8 @@ int main(int argc, char** argv) {
             options.arp_preset = next("--arp-preset");
         } else if (flag == "--drum-preset") {
             options.drum_preset = next("--drum-preset");
+        } else if (flag == "--tempo-ramp") {
+            options.tempo_ramp = next("--tempo-ramp");
         } else if (flag == "--context-gate") {
             options.context_gate = std::atof(next("--context-gate"));
         } else if (flag == "--context-register") {
@@ -278,6 +282,23 @@ int main(int argc, char** argv) {
         project.intelligence.register_octaves = options.context_register;
     }
 
+    if (!options.tempo_ramp.empty()) {
+        const std::size_t colon = options.tempo_ramp.find(':');
+        if (colon == std::string::npos) {
+            std::fprintf(stderr, "--tempo-ramp needs two numbers, from:to\n");
+            return 2;
+        }
+        const double from = std::atof(options.tempo_ramp.substr(0, colon).c_str());
+        const double to = std::atof(options.tempo_ramp.substr(colon + 1).c_str());
+        if (from <= 0.0 || to <= 0.0) {
+            std::fprintf(stderr, "--tempo-ramp needs positive tempos\n");
+            return 2;
+        }
+        const genesis::Tick bar_ticks =
+            genesis::ticks_per_bar(project.ppq, project.beats_per_bar, project.beat_unit);
+        project.tempo = {{0, from, true}, {bar_ticks * static_cast<genesis::Tick>(options.bars), to, false}};
+        project.bpm = from;
+    }
     genesis::project::regenerate(project);
     {
         // What the melody actually wrote, so the register the context handed out can
