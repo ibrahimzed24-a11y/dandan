@@ -538,3 +538,12 @@ as working elsewhere in the repository.
     16-bar piece the settings window was 60..84 and the melody wrote 69..86, because
     snapping a strong-beat note to a chord tone happens afterwards. The register is a
     starting constraint, not an enforced limit.
+
+89. **The arp gate is a length, not a phrasing decision, and the drums still guess.**
+    `context_gate_lift` multiplies the arpeggiator's gate by the bar's tension, which makes
+    notes longer on tense bars. Whether a busier bar should be more legato is a musical
+    choice nobody has made by listening; the setting exists because the arpeggiator already
+    accepted a per-bar gate, not because the result was judged. The drum engine still takes
+    its own density and does not ask the context at all, so of the four generators the
+    melody and the bass ask the context, the arp takes one of its settings from it, and the
+    drums take nothing.

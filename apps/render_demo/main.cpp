@@ -54,6 +54,7 @@ struct Options {
     std::string drum_preset = "perc";
     bool old_instrument = false;
     double context_lift = 0.0;       // how much the shared context's tension lifts bass density
+    double context_gate = 0.0;       // how much the context's tension lengthens the arp gate
     int context_register = 0;        // octaves the context moves the melody's window by (0 = off)
 };
 
@@ -76,6 +77,7 @@ void usage() {
         "  --arp-preset NAME   voice preset for the arp part (default pluck)\n"
         "  --drum-preset NAME  voice preset for the drum part (default perc)\n"
         "  --context-lift X  let the shared context lift bass density by tension (0..1)\n"
+        "  --context-gate X  let the context's tension lengthen arp notes by bar (0..1)\n"
         "  --context-register N  let the context own the melody register, moved N octaves\n"
         "  --old-instrument  play every part with the old synth instead of the voice\n");
 }
@@ -202,6 +204,8 @@ int main(int argc, char** argv) {
             options.arp_preset = next("--arp-preset");
         } else if (flag == "--drum-preset") {
             options.drum_preset = next("--drum-preset");
+        } else if (flag == "--context-gate") {
+            options.context_gate = std::atof(next("--context-gate"));
         } else if (flag == "--context-register") {
             options.context_register = std::atoi(next("--context-register"));
         } else if (flag == "--context-lift") {
@@ -326,6 +330,7 @@ int main(int argc, char** argv) {
         request.arp.gate = 0.4;
         request.arp_octaves = 1;
         request.context_density_lift = options.context_lift;
+        request.context_gate_lift = options.context_gate;
         if (!request.validate(&error)) {
             std::fprintf(stderr, "groove request invalid: %s\n", error.c_str());
             return 1;
@@ -366,6 +371,28 @@ int main(int argc, char** argv) {
                     std::printf(" %d:%.2f", bar + 1, density_context.density_multiplier(bar));
                 }
                 std::printf("\n");
+            }
+            {
+                // What the arp actually wrote per bar: note count and the mean note
+                // length, which is where a gate lift shows up.
+                const genesis::Tick bar_ticks = static_cast<genesis::Tick>(request.beats_per_bar) *
+                                                genesis::ticks_per_beat(request.ppq, request.beat_unit);
+                std::vector<int> arp_notes(static_cast<std::size_t>(options.bars), 0);
+                std::vector<double> arp_length(static_cast<std::size_t>(options.bars), 0.0);
+                for (const auto& note : groove.arp.notes) {
+                    const std::size_t index = bar_ticks > 0 ? static_cast<std::size_t>(note.start / bar_ticks) : 0;
+                    if (index < arp_notes.size()) {
+                        ++arp_notes[index];
+                        arp_length[index] += static_cast<double>(note.duration);
+                    }
+                }
+                std::printf("arp notes   :");
+                for (int bar = 0; bar < options.bars; ++bar) {
+                    const auto index = static_cast<std::size_t>(bar);
+                    const double mean = arp_notes[index] > 0 ? arp_length[index] / arp_notes[index] : 0.0;
+                    std::printf(" %d:%d/%.0f", bar + 1, arp_notes[index], mean);
+                }
+                std::printf("  (notes/mean length in ticks)\n");
             }
             {
                 const genesis::Tick bar_ticks = static_cast<genesis::Tick>(request.beats_per_bar) *

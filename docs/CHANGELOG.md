@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.19.28 — The same tension curve reaches the arpeggiator's gate
+
+`groove::Request` gained `context_gate_lift`. The curve the context builds from the bar's
+tension was already reaching the bass as a per-bar density; it now also reaches the
+arpeggiator as a per-bar gate multiplier, so a bar further from the tonic holds its arp
+notes longer. The two lifts are separate settings and both default to 0, where the curve is
+never built and the generators are called exactly as before. `genesis_render` prints the arp
+notes and mean note length per bar and takes `--context-gate X`.
+
+Measured on the 8-bar groove in A natural minor, seed 20261210, 124 bpm, gate lift 0.5:
+the arp keeps all 128 notes and its mean note length goes from 96 ticks on every bar to 96
+on the tonic bars, 107 on the F bars and 118 on the Dm and Em bars. With both lifts at 0.5
+the bass goes from 104 to 122 notes and the master sits at peak -1.0 dBFS, RMS -20.3 dBFS,
+master fader +9.7 dB. A default render is the same WAV hash as before.
+
+3 new tests (482 total, 43 suites).
+
 ## 0.19.27 — The context can own the melody's register
 
 `intelligence::Settings` gained `own_the_register` (off by default), the register the

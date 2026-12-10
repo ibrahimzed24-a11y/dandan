@@ -377,3 +377,65 @@ TEST(groove, a_context_lift_outside_its_range_is_refused) {
     error.clear();
     CHECK(request.validate(&error));
 }
+
+// ---- the context's tension reaching the arp gate ----
+
+namespace {
+
+double mean_arp_length_in_bar(const pattern::Pattern& arp, int bar, int ppq, int beats_per_bar, int beat_unit) {
+    const Tick bar_ticks = static_cast<Tick>(beats_per_bar) * ticks_per_beat(ppq, beat_unit);
+    double total = 0.0;
+    int count = 0;
+    for (const auto& note : arp.notes) {
+        if (bar_ticks > 0 && note.start / bar_ticks == static_cast<Tick>(bar)) {
+            total += static_cast<double>(note.duration);
+            ++count;
+        }
+    }
+    return count > 0 ? total / static_cast<double>(count) : 0.0;
+}
+
+}  // namespace
+
+TEST(groove, a_zero_gate_lift_leaves_the_arp_exactly_as_it_was) {
+    const Request request = eight_bar_request();
+    const Groove plain = generate(request);
+    Request explicit_zero = request;
+    explicit_zero.context_gate_lift = 0.0;
+    const Groove zero = generate(explicit_zero);
+    CHECK(notes_fingerprint(plain.arp) == notes_fingerprint(zero.arp));
+}
+
+TEST(groove, a_gate_lift_holds_arp_notes_longer_on_the_tense_bars) {
+    const Request request = eight_bar_request();
+    Request lifted = request;
+    lifted.context_gate_lift = 0.5;
+    const Groove plain = generate(request);
+    const Groove held = generate(lifted);
+
+    // A gate changes note length, not how many notes there are.
+    CHECK_EQ(plain.arp.notes.size(), held.arp.notes.size());
+    const double tonic_plain = mean_arp_length_in_bar(plain.arp, 0, request.ppq, request.beats_per_bar, request.beat_unit);
+    const double tonic_held = mean_arp_length_in_bar(held.arp, 0, request.ppq, request.beats_per_bar, request.beat_unit);
+    CHECK_NEAR(tonic_plain, tonic_held, 1e-9);   // the tonic bar has no tension to lift
+
+    const double tense_plain = mean_arp_length_in_bar(plain.arp, 2, request.ppq, request.beats_per_bar, request.beat_unit);
+    const double tense_held = mean_arp_length_in_bar(held.arp, 2, request.ppq, request.beats_per_bar, request.beat_unit);
+    CHECK(tense_held > tense_plain);
+    // Measured on this request: 96 ticks per note on every bar becomes 96 on the tonic
+    // bars, 107 on the F bars and 118 on the Dm and Em bars.
+    CHECK_NEAR(tonic_plain, 96.0, 1e-9);
+    CHECK_NEAR(mean_arp_length_in_bar(held.arp, 1, request.ppq, request.beats_per_bar, request.beat_unit), 107.0, 1.5);
+    CHECK_NEAR(tense_held, 118.0, 1.5);
+}
+
+TEST(groove, a_context_gate_lift_outside_its_range_is_refused) {
+    Request request = groove_request();
+    request.context_gate_lift = -0.2;
+    std::string error;
+    CHECK(!request.validate(&error));
+    CHECK(error.find("context_gate_lift") != std::string::npos);
+    request.context_gate_lift = 0.4;
+    error.clear();
+    CHECK(request.validate(&error));
+}

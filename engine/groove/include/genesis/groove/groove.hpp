@@ -75,6 +75,10 @@ struct Request {
     // 0 leaves the bass exactly as it was: the curve is all 1.0 and is not passed.
     double context_density_lift = 0.0;
 
+    // The same curve, applied to the arpeggiator's gate instead of a probability:
+    // a bar further from the tonic holds its arp notes longer. 0 leaves the arp alone.
+    double context_gate_lift = 0.0;
+
     bool validate(std::string* error) const;
 };
 

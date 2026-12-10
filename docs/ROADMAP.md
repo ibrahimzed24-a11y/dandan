@@ -93,8 +93,9 @@ see `docs/KNOWN_ISSUES.md` item 7 for what a tempo map still is not).
 
 1. The melody taking its register window from the context (`register_for()`),
    with a test that the notes stay inside the window the context handed out.
-2. The arpeggiator's gate and the drums' density resolved through the context,
-   so the three generators that still guess stop guessing.
+2. The drums' density resolved through the context (the arpeggiator's gate now
+   takes the curve; the drum engine still takes its own density and nothing
+   else).
 3. Smooth tempo ramps in the scheduler, so a tempo change can be a curve
    between two points rather than a step at a tick.
 4. Phase 4: evolution, which the pattern model's lock flag already anticipates.
