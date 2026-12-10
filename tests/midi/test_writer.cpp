@@ -181,3 +181,40 @@ TEST(writer, handles_many_tracks_and_long_positions) {
     }
     CHECK_EQ(latest, static_cast<std::int64_t>(15) * 3840);
 }
+
+// ---- exporting a tempo map, ramps included ----
+
+TEST(writer, a_ramping_tempo_map_is_written_as_a_run_of_tempo_events) {
+    MidiSequence sequence = simple_sequence();
+    sequence.beats_per_bar = 4;
+    sequence.beat_unit = 4;
+
+    TempoMap map;
+    std::string error;
+    CHECK(map.set({{0, 120.0, true}, {4 * 4 * 960, 60.0, false}}, &error));
+
+    const std::vector<std::uint8_t> bytes = write_smf(sequence, map);
+    const genesis_test::SmfFile parsed = genesis_test::parse_smf(bytes);
+    CHECK(parsed.ok());
+    // One event at tick 0 plus one per beat across sixteen beats, and the final point.
+    CHECK(parsed.tempo_events.size() >= 17);
+    CHECK_EQ(parsed.tempo_events.front().first, std::int64_t{0});
+    CHECK_EQ(parsed.tempo_events.front().second, 500000U);      // 120 bpm
+    CHECK_EQ(parsed.tempo_events.back().first, std::int64_t{4 * 4 * 960});
+    CHECK_EQ(parsed.tempo_events.back().second, 1000000U);      // 60 bpm
+    // At each bar line the written tempo is within 1 bpm of what the map says.
+    for (const auto& entry : parsed.tempo_events) {
+        if (entry.first % (4 * 960) != 0) continue;
+        const double written = 60000000.0 / static_cast<double>(entry.second);
+        CHECK_NEAR(written, map.bpm_for(static_cast<double>(entry.first)), 1.0);
+    }
+}
+
+TEST(writer, a_map_without_a_ramp_writes_the_same_file_as_the_single_bpm_path) {
+    MidiSequence sequence = simple_sequence();
+    TempoMap map;
+    std::string error;
+    CHECK(map.set({{0, 124.0}}, &error));
+    sequence.bpm = 124.0;
+    CHECK(write_smf(sequence, map) == write_smf(sequence));
+}

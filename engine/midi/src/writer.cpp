@@ -116,9 +116,69 @@ void write_track_chunk(Bytes& out, const std::vector<MidiEvent>& events, const s
     out.insert(out.end(), body.begin(), body.end());
 }
 
-}  // namespace
 
-std::vector<std::uint8_t> write_smf(const MidiSequence& sequence, const SmfWriteOptions& options) {
+// One conductor track: name, meter, then a tempo event per (tick, bpm) in order.
+void append_conductor_track(Bytes& out, const MidiSequence& sequence,
+                            const std::vector<std::pair<Tick, double>>& tempo_events,
+                            const SmfWriteOptions& options) {
+    Bytes body;
+    if (options.include_track_names) {
+        const std::string name = "GENESIS conductor";
+        push_vlq(body, 0);
+        push_meta(body, 0x03, Bytes(name.begin(), name.end()));
+    }
+    push_vlq(body, 0);
+    push_meta(body, 0x58,
+              Bytes{static_cast<std::uint8_t>(std::clamp(sequence.beats_per_bar, 1, 255)),
+                    beat_unit_power(sequence.beat_unit), 24, 8});
+    Tick previous = 0;
+    for (const auto& [tick, bpm] : tempo_events) {
+        const double safe = bpm > 0.0 ? bpm : 120.0;
+        const auto microseconds = static_cast<std::uint32_t>(std::llround(60000000.0 / safe));
+        const Tick at = std::max(previous, tick);
+        push_vlq(body, static_cast<std::uint32_t>(at - previous));
+        previous = at;
+        push_meta(body, 0x51,
+                  Bytes{static_cast<std::uint8_t>((microseconds >> 16) & 0xFF),
+                        static_cast<std::uint8_t>((microseconds >> 8) & 0xFF),
+                        static_cast<std::uint8_t>(microseconds & 0xFF)});
+    }
+    push_vlq(body, 0);
+    push_meta(body, 0x2F, {});
+
+    push_tag(out, "MTrk");
+    push_u32(out, static_cast<std::uint32_t>(body.size()));
+    out.insert(out.end(), body.begin(), body.end());
+}
+
+// The tempo events a map writes: its points, plus one per beat inside a ramping
+// segment, so the file follows the same line the map integrates.
+std::vector<std::pair<Tick, double>> tempo_events_for(const TempoMap& map, int ppq, int beat_unit,
+                                                      Tick end_tick) {
+    std::vector<std::pair<Tick, double>> events;
+    if (map.empty()) {
+        return events;
+    }
+    const Tick beat = genesis::ticks_per_beat(ppq, beat_unit);
+    for (int i = 0; i < map.point_count(); ++i) {
+        const TempoPoint& point = map.point(i);
+        events.emplace_back(point.tick, point.bpm);
+        const bool last = i + 1 == map.point_count();
+        if (!point.ramp || last || beat <= 0) {
+            continue;
+        }
+        const Tick end = std::min(map.point(i + 1).tick, end_tick > 0 ? end_tick : map.point(i + 1).tick);
+        for (Tick tick = point.tick + beat; tick < end; tick += beat) {
+            events.emplace_back(tick, map.bpm_for(static_cast<double>(tick)));
+        }
+    }
+    return events;
+}
+
+// One writer, driven by the list of tempo events the two public overloads build.
+std::vector<std::uint8_t> write_smf_with_tempo(const MidiSequence& sequence,
+                                               const std::vector<std::pair<Tick, double>>& tempo_events,
+                                               const SmfWriteOptions& options) {
     Bytes out;
     const std::uint16_t ppq = static_cast<std::uint16_t>(std::clamp(sequence.ppq, kMinPpq, kMaxPpq));
 
@@ -128,37 +188,28 @@ std::vector<std::uint8_t> write_smf(const MidiSequence& sequence, const SmfWrite
     push_u16(out, static_cast<std::uint16_t>(sequence.tracks.size() + 1));
     push_u16(out, ppq);
 
-    // Conductor track: name, meter, tempo.
-    {
-        Bytes body;
-        if (options.include_track_names) {
-            const std::string name = "GENESIS conductor";
-            push_vlq(body, 0);
-            push_meta(body, 0x03, Bytes(name.begin(), name.end()));
-        }
-        push_vlq(body, 0);
-        push_meta(body, 0x58,
-                  Bytes{static_cast<std::uint8_t>(std::clamp(sequence.beats_per_bar, 1, 255)),
-                        beat_unit_power(sequence.beat_unit), 24, 8});
-        const double bpm = sequence.bpm > 0.0 ? sequence.bpm : 120.0;
-        const auto microseconds = static_cast<std::uint32_t>(std::llround(60000000.0 / bpm));
-        push_vlq(body, 0);
-        push_meta(body, 0x51,
-                  Bytes{static_cast<std::uint8_t>((microseconds >> 16) & 0xFF),
-                        static_cast<std::uint8_t>((microseconds >> 8) & 0xFF),
-                        static_cast<std::uint8_t>(microseconds & 0xFF)});
-        push_vlq(body, 0);
-        push_meta(body, 0x2F, {});
-
-        push_tag(out, "MTrk");
-        push_u32(out, static_cast<std::uint32_t>(body.size()));
-        out.insert(out.end(), body.begin(), body.end());
-    }
+    append_conductor_track(out, sequence, tempo_events, options);
 
     for (const auto& track : sequence.tracks) {
         write_track_chunk(out, track.events, track.name, options.include_track_names);
     }
     return out;
+}
+
+}  // namespace
+
+std::vector<std::uint8_t> write_smf(const MidiSequence& sequence, const SmfWriteOptions& options) {
+    const double bpm = sequence.bpm > 0.0 ? sequence.bpm : 120.0;
+    return write_smf_with_tempo(sequence, {{0, bpm}}, options);
+}
+
+std::vector<std::uint8_t> write_smf(const MidiSequence& sequence, const TempoMap& tempo,
+                                    const SmfWriteOptions& options) {
+    if (tempo.empty()) {
+        const double bpm = sequence.bpm > 0.0 ? sequence.bpm : 120.0;
+        return write_smf_with_tempo(sequence, {{0, bpm}}, options);
+    }
+    return write_smf_with_tempo(sequence, tempo_events_for(tempo, sequence.ppq, sequence.beat_unit, 0), options);
 }
 
 bool write_smf_file(const MidiSequence& sequence, const std::string& path, std::string* error,

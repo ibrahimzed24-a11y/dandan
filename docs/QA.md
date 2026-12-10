@@ -4,11 +4,11 @@
 
 ```sh
 cmake --build build -j && cd build && ctest --output-on-failure
-./build/genesis_tests              # all 492 tests
+./build/genesis_tests              # all 494 tests
 ./build/genesis_tests scheduler    # one suite
 ```
 
-## Test inventory (492 tests, 43 suites, 0 failures)
+## Test inventory (494 tests, 43 suites, 0 failures)
 
 | Suite | Tests | Covers |
 | --- | --- | --- |
@@ -20,7 +20,7 @@ cmake --build build -j && cd build && ctest --output-on-failure
 | `sequence` | 10 | Pairing, ordering (note-off first), duration agreement, clipping, broken-pair detection, append, flatten, channel override, empty case |
 | `scheduler` | 18 | Sample accuracy (±1 sample at 22050), every event once, note pairing, stop/seek/loop flush, tempo change, drift over 2000 blocks, active-table overflow, small buffers, pattern swap mid-playback, guards |
 | `tempo_map` | 12 | Constant map against plain tempo maths, segment integration across a tempo change, tick/sample round trip through three segments, monotonicity and continuity at a change, next-change lookup, six invalid maps, empty map behaviour |
-| `writer` | 7 | Header fields, tempo and meter meta, note round trip through an independent parser, determinism, disk write, golden file, multi-track long positions |
+| `writer` | 9 | Header fields, tempo and meter meta, note round trip through an independent parser, determinism, disk write, golden file, multi-track long positions; and a ramping tempo map written as a run of tempo events with the tempo at every bar line within 1 bpm of the map, and a map with no ramp writing the same bytes as the single-bpm path |
 | `rt` | 6 | Zero heap allocations across 2000 process blocks, zero allocations in control calls, trivially copyable event types, SPSC FIFO, two-thread handoff of 200k items in order, MIDI event through the queue |
 | `generators` | 21 | Melody scale compliance over 50 seeds, register, determinism, seed sensitivity, density, contours (ascending/descending/alternating), motif rhythm, humanisation, settings validation; harmony chord grid, explicit progressions, voicing/chord agreement, scale compliance, voice-leading movement, sevenths, determinism, exotic scales |
 | `rhythm` | 8 | Euclidean distributions against the known E(3,8)/E(5,8)/E(8,0) patterns and rotation, full-grid lane step count and placement, swing displacement of odd steps only, accents louder on beat starts, ratchet placement inside the step, polymeter lane looping on its own length, per-seed determinism and seed sensitivity, settings validation |

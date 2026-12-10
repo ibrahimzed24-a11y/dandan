@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.19.31 — The MIDI export carries a tempo map, ramps included
+
+`write_smf` takes a `TempoMap` as well as the sequence's single bpm. SMF has no ramps, so a
+ramping segment is written as a run of tempo events, one per beat, each holding until the
+next: the file's tempo then steps along the same line the map integrates. A map with no ramp
+writes the same bytes as the single-bpm path, which a test pins.
+
+Measured: a map ramping 120 to 60 across sixteen beats writes 17 or more tempo events, the
+first at tick 0 at 500000 microseconds per beat and the last at tick 15360 at 1000000, and at
+every bar line the tempo written in the file is within 1 bpm of `bpm_for()` at that tick.
+
+2 new tests (494 total, 43 suites). The project file still stores one bpm, so a saved piece
+cannot carry a tempo map yet; that is the next step and it is named in KNOWN_ISSUES 7.
+
 ## 0.19.30 — Tempo ramps in the tempo map
 
 `TempoPoint` gained a `ramp` flag: with it set, the tempo moves in a straight line from that

@@ -27,6 +27,9 @@ struct SmfFile {
     int track_count = 0;
     int division = 0;
     std::uint32_t tempo_microseconds = 0;
+    // Every tempo event in order, with the tick it lands on. A piece with a ramping
+    // tempo carries many of them; tempo_microseconds above is the last one seen.
+    std::vector<std::pair<std::int64_t, std::uint32_t>> tempo_events;
     int time_signature_num = 0;
     int time_signature_den = 1;
     std::vector<SmfNote> notes;
@@ -159,6 +162,7 @@ inline SmfFile parse_smf(const std::vector<std::uint8_t>& bytes) {
                     file.tempo_microseconds = (static_cast<std::uint32_t>(bytes[pos]) << 16) |
                                               (static_cast<std::uint32_t>(bytes[pos + 1]) << 8) |
                                               static_cast<std::uint32_t>(bytes[pos + 2]);
+                    file.tempo_events.emplace_back(tick, file.tempo_microseconds);
                 } else if (type == 0x58 && meta_length >= 2) {
                     file.time_signature_num = bytes[pos];
                     file.time_signature_den = 1 << bytes[pos + 1];

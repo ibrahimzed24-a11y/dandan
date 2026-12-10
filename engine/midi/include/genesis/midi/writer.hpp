@@ -7,6 +7,7 @@
 #pragma once
 
 #include "genesis/midi/sequence.hpp"
+#include "genesis/midi/tempo_map.hpp"
 
 #include <cstdint>
 #include <string>
@@ -19,6 +20,13 @@ struct SmfWriteOptions {
 };
 
 std::vector<std::uint8_t> write_smf(const MidiSequence& sequence, const SmfWriteOptions& options = {});
+
+// The same export, with a tempo map instead of the sequence's single bpm. SMF has no
+// ramps, so a ramping segment is written as a run of tempo events, one per beat, each
+// holding until the next: the file's tempo then steps along the same line the map
+// integrates. A map with no ramp writes exactly what the single-bpm path writes.
+std::vector<std::uint8_t> write_smf(const MidiSequence& sequence, const TempoMap& tempo,
+                                    const SmfWriteOptions& options = {});
 
 // Writes to disk. Returns false and fills `error` on failure. Off the audio
 // thread only.
