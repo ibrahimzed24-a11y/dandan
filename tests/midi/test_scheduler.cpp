@@ -1,6 +1,8 @@
 #include "genesis/midi/scheduler.hpp"
 #include "harness.hpp"
 
+#include <cmath>
+
 #include <vector>
 
 using namespace genesis;
@@ -489,10 +491,8 @@ TEST(scheduler, a_tempo_map_places_events_by_integrated_time) {
     CHECK(mapped_ons[2] > plain_ons[2]);
     for (std::size_t i = 0; i < mapped_ons.size() && i < 4; ++i) {
         const Tick tick = static_cast<Tick>(i) * 4 * 960;
-        // Within a block the frame offset is derived from the current tempo, so
-        // the bound here is one block, not one sample. See KNOWN_ISSUES item 7.
         const double expected = map.samples_at(tick, 960, 48000.0);
-        CHECK_NEAR(static_cast<double>(mapped_ons[i]), expected, 512.0);
+        CHECK_NEAR(static_cast<double>(mapped_ons[i]), expected, 1.0);
     }
 }
 
@@ -508,4 +508,55 @@ TEST(scheduler, setting_a_single_tempo_replaces_the_map) {
     scheduler.set_tempo(120.0);
     CHECK(scheduler.tempo_map().empty());
     CHECK_NEAR(scheduler.tempo(), 120.0, 1e-12);
+}
+
+TEST(scheduler, an_event_inside_a_block_straddling_a_tempo_change_is_sample_exact) {
+    using namespace genesis::midi;
+    // The change sits in the middle of a block, and the note is 137 ticks after
+    // it, so its frame offset cannot be derived from either tempo alone.
+    const Tick change = 3 * 960;
+    pattern::Pattern pattern;
+    pattern.bars = 4;
+    pattern::Note note;
+    note.start = change + 137;
+    note.duration = 240;
+    note.pitch = 60;
+    note.velocity = 90;
+    note.channel = 1;
+    pattern.add(note);
+
+    MidiSequence sequence;
+    sequence.ppq = pattern.ppq;
+    sequence.bpm = 120.0;
+    CompileOptions options;
+    options.ppq = pattern.ppq;
+    options.track = 0;
+    sequence.tracks.push_back(compile_pattern(pattern, options));
+
+    TempoMap map;
+    std::string error;
+    CHECK(map.set({{0, 120.0}, {change, 61.7}}, &error));
+
+    MidiScheduler scheduler;
+    scheduler.prepare(48000.0, 512);
+    scheduler.set_sequence(sequence);
+    scheduler.set_tempo_map(map);
+    scheduler.play(0);
+
+    ScheduledEvent buffer[64];
+    SampleTime on_sample = -1;
+    for (int block = 0; block < 200 && on_sample < 0; ++block) {
+        const int n = scheduler.process(512, buffer, 64);
+        for (int j = 0; j < n; ++j) {
+            if (is_note_on(buffer[j].event)) {
+                on_sample = buffer[j].event.sample;
+            }
+        }
+    }
+    CHECK(on_sample >= 0);
+    const double expected = map.samples_for(static_cast<double>(note.start), 960, 48000.0);
+    CHECK_NEAR(static_cast<double>(on_sample), expected, 1.0);
+    // And the old single-tempo arithmetic would have been visibly wrong.
+    const double naive = static_cast<double>(note.start) * (60.0 / (120.0 * 960.0)) * 48000.0;
+    CHECK(std::fabs(naive - expected) > 100.0);
 }

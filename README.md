@@ -26,14 +26,14 @@ Built and verified on Linux x86_64 with GCC 11.4 and CMake 3.22.
 | Arpeggiator (up/down/up-down/down-up/random/custom, octaves, gate) | First slice implemented, tested |
 | Bassline engine (chord-root following, in-key passing tones, kick avoidance) | First slice implemented, tested |
 | Musical Intelligence Layer (melody agrees with the active chord) | First slice implemented, tested, opt in |
-| Tempo map (tempo changes at bars) | First slice implemented, tested; in-block frame offsets approximate |
+| Tempo map (tempo changes at bars, sample-exact placement) | Implemented, tested |
 | Musical Intelligence Layer | Not started |
 | Evolution / mutation | Not started |
 | Sampler, modulation, audio engine | Not started |
 | Standalone Studio (iPlug2) | Not started — needs macOS + Xcode |
 | VST3 / AU / CLAP | Not started — needs macOS + Xcode |
 
-176 automated tests across 17 suites, 0 failures. Clean under
+177 automated tests across 17 suites, 0 failures. Clean under
 AddressSanitizer + UndefinedBehaviorSanitizer with leak detection. See
 `docs/QA.md` for the test inventory and `docs/KNOWN_ISSUES.md` for what is
 deliberately unfinished.

@@ -86,6 +86,8 @@ public:
     // audio thread and after set_sequence(), which resets the tempo; the current
     // position is preserved across the change.
     void set_tempo_map(const TempoMap& map) noexcept;
+    // Sample position of a (possibly fractional) tick, honouring the tempo map.
+    double sample_at_tick(double tick) const noexcept;
     const TempoMap& tempo_map() const noexcept { return tempo_map_; }
     double sample_rate() const noexcept { return sample_rate_; }
     int ppq() const noexcept { return ppq_; }

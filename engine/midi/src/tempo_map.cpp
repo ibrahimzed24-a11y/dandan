@@ -71,19 +71,23 @@ double TempoMap::bpm_at(Tick tick) const noexcept {
 }
 
 double TempoMap::samples_at(Tick tick, int ppq, double sample_rate) const noexcept {
-    if (count_ == 0 || ppq <= 0 || sample_rate <= 0.0 || tick <= 0) {
+    return samples_for(static_cast<double>(tick), ppq, sample_rate);
+}
+
+double TempoMap::samples_for(double tick, int ppq, double sample_rate) const noexcept {
+    if (count_ == 0 || ppq <= 0 || sample_rate <= 0.0 || tick <= 0.0) {
         return 0.0;
     }
     double samples = 0.0;
     for (int i = 0; i < count_; ++i) {
-        const Tick start = points_[i].tick;
+        const double start = static_cast<double>(points_[i].tick);
         if (start >= tick) {
             break;
         }
-        const Tick end = (i + 1 < count_) ? points_[i + 1].tick : tick;
-        const Tick stop = (end < tick) ? end : tick;
+        const double end = (i + 1 < count_) ? static_cast<double>(points_[i + 1].tick) : tick;
+        const double stop = (end < tick) ? end : tick;
         if (stop > start) {
-            samples += static_cast<double>(stop - start) * seconds_per_tick(points_[i].bpm, ppq) * sample_rate;
+            samples += (stop - start) * seconds_per_tick(points_[i].bpm, ppq) * sample_rate;
         }
     }
     return samples;

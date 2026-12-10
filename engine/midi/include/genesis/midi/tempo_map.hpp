@@ -40,6 +40,10 @@ public:
     // Samples elapsed from tick 0 to `tick` at the given resolution and rate.
     double samples_at(Tick tick, int ppq, double sample_rate) const noexcept;
 
+    // The same, for a fractional tick. The scheduler needs this to place an
+    // event exactly when the map says it happens.
+    double samples_for(double tick, int ppq, double sample_rate) const noexcept;
+
     // Inverse of samples_at. Returns a fractional tick.
     double tick_at(double samples, int ppq, double sample_rate) const noexcept;
 

@@ -79,14 +79,12 @@ as working elsewhere in the repository.
 
 ## Scheduler
 
-7. **A tempo map exists but its frame offsets are approximate.** The scheduler
-   accepts a `TempoMap` and integrates it for musical position, so a piece can
-   change tempo at specific bars. Inside a block, though, the frame offset of an
-   event is still derived from the current tempo rather than the map, so an
-   event that lands inside a block straddling a tempo change can be off by up to
-   one block (512 samples, about 11 ms at 48 kHz). Events are never lost,
-   doubled or left unpaired. Splitting blocks at every tempo change is the fix,
-   and it is not done yet. `set_tempo()` re-anchors at the current
+7. **Tempo maps are exact, but tempo changes are only per tick.** The scheduler
+   integrates a `TempoMap`, splits a block at every tempo change and places each
+   event from the map, so an event in a block that straddles a change is within
+   one sample (tested at a 61.7 bpm change mid-block). What is still missing is
+   smooth ramps: a tempo change is a step at a tick, not a curve between two
+   points. `set_tempo()` re-anchors at the current
    position and is safe, but it is a global change.
 8. **No time-signature changes during playback.** The meter is fixed per
    pattern and per file.

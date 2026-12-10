@@ -34,6 +34,16 @@ double MidiScheduler::tick_at(SampleTime sample) const noexcept {
     return static_cast<double>(ref_tick_) + static_cast<double>(sample - ref_sample_) * ticks_per_sample();
 }
 
+double MidiScheduler::sample_at_tick(double tick) const noexcept {
+    if (tempo_map_.empty()) {
+        return static_cast<double>(ref_sample_) +
+               (tick - static_cast<double>(ref_tick_)) / ticks_per_sample();
+    }
+    const double origin = tempo_map_.samples_for(static_cast<double>(ref_tick_), ppq_, sample_rate_);
+    return static_cast<double>(ref_sample_) +
+           (tempo_map_.samples_for(tick, ppq_, sample_rate_) - origin);
+}
+
 void MidiScheduler::set_tempo_map(const TempoMap& map) noexcept {
     const Tick position = position_ticks();
     tempo_map_ = map;
@@ -280,13 +290,32 @@ int MidiScheduler::process(int frames, ScheduledEvent* out, int capacity) noexce
             }
         }
 
+        // A tempo change inside the block is a boundary too: the mapping either
+        // side of it has a different slope, so an event cannot be placed from one
+        // segment's arithmetic across it.
+        if (!tempo_map_.empty()) {
+            Tick change = 0;
+            if (tempo_map_.next_change_after(static_cast<Tick>(std::floor(tick_now)), &change)) {
+                const double frames_to_change =
+                    sample_at_tick(static_cast<double>(change)) - static_cast<double>(sample_pos_ + frame);
+                const int boundary = static_cast<int>(std::ceil(frames_to_change));
+                if (boundary > 0 && boundary < segment) {
+                    segment = boundary;
+                }
+            }
+        }
+
         const double tick_end = tick_at(sample_pos_ + frame + segment);
         while (cursor_ < events.size()) {
             const MidiEvent& event = events[cursor_];
             if (!(static_cast<double>(event.tick) < tick_end)) {
                 break;
             }
-            const double offset = (static_cast<double>(event.tick) - tick_now) / tps;
+            // Place the event from the map when there is one, so the frame
+            // offset is exact rather than scaled by a single tempo.
+            const double offset = tempo_map_.empty()
+                ? (static_cast<double>(event.tick) - tick_now) / tps
+                : sample_at_tick(static_cast<double>(event.tick)) - static_cast<double>(sample_pos_ + frame);
             int frame_offset = frame + static_cast<int>(std::floor(offset + 1e-9));
             if (frame_offset < frame) {
                 frame_offset = frame;
