@@ -440,3 +440,13 @@ as working elsewhere in the repository.
     gets a fresh random detune every 64 samples inside the drift window, seeded so a
     run reproduces. It is enough to stop unison sounding like one voice copied, and
     it is not a model of component tolerance or temperature.
+
+78. **The envelope is not wired to a voice yet.** `engine/voice` shapes nothing: the
+    oscillator stack plays at whatever level it was given, and the built-in
+    instrument still uses its own internal ADSR. Connecting the two, with the filter
+    envelope and the modulation matrix, is the rest of this stage.
+79. **There is no filter and no modulation matrix in the voice.** The oscillator
+    stack can be swept, detuned and layered, but nothing filters it after the fact
+    and nothing modulates its parameters per sample. `engine/dsp` has biquads and
+    `engine/modulation` has LFOs, steps and macros for the generators; neither is
+    attached to a voice.

@@ -59,6 +59,7 @@ add_library(genesis_core STATIC
     engine/dsp/src/chain.cpp
     engine/oscillator/src/wavetable.cpp
     engine/oscillator/src/oscillator.cpp
+    engine/voice/src/envelope.cpp
     engine/project/src/json.cpp
     engine/project/src/session.cpp
     engine/project/src/effect_state.cpp
@@ -89,6 +90,7 @@ target_include_directories(genesis_core PUBLIC
     engine/arrangement/include
     engine/dsp/include
     engine/oscillator/include
+    engine/voice/include
     engine/project/include
 )
 
@@ -139,6 +141,6 @@ target_link_libraries(genesis_make_golden PRIVATE genesis_core)
 
 enable_testing()
 add_test(NAME all COMMAND genesis_tests)
-foreach(suite rng theory pattern json project sequence scheduler writer rt tempo_map generators rhythm arpeggiator bassline engines intelligence evolution modulation instrument sampler midi_input mixer plugins profiles session drums groove dsp oscillator arpeggiator_steps arrangement kit ab milestone)
+foreach(suite rng theory pattern json project sequence scheduler writer rt tempo_map generators rhythm arpeggiator bassline engines intelligence evolution modulation instrument sampler midi_input mixer plugins profiles session drums groove dsp oscillator voice arpeggiator_steps arrangement kit ab milestone)
     add_test(NAME ${suite} COMMAND genesis_tests ${suite})
 endforeach()

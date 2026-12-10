@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.19.15 — The voice envelope (stage 3, first part)
+
+Added `engine/voice` with `Envelope`: attack, decay, sustain and release, linear or
+exponential, computed from each segment's start level, end level and duration so a
+segment always ends on the level and the sample it promised. Retriggering from inside
+a release continues from the current level instead of clicking.
+
+8 new tests (402 total, 35 suites): attack timing, sustain hold, release reaching
+exact silence and going idle, the exponential curve ahead of the linear one and
+monotonic, retrigger without a jump, zero-length stages, refused settings, and a
+sample path that allocates nothing and never steps more than 0.01 a sample.
+
+Not yet wired to anything: the oscillator stack from 0.19.14 is still played raw, and
+the filter and modulation matrix are still to come.
+
 ## 0.19.14 — The oscillator system
 
 Added `engine/oscillator`, the source half of a voice:
