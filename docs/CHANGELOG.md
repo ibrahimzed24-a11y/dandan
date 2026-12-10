@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.19.11 — a kit from WAV files, and the renderer playing one
+
+Added:
+
+* `drums::read_kit_samples`: reads one WAV per pad from a directory, named after
+  the pad's sample, and refuses a missing or unreadable file with the path in the
+  reason.
+* `genesis_render --kit DIR`: the generated drum grid is played from those samples
+  instead of the noise synth, with each hit landing on the frame its tick falls on
+  (the player is advanced up to the hit before it fires, so a sixteenth is where
+  the grid says it is). The drum level match is re-measured on the sampled part,
+  because a sampled kick is nothing like the synthesised one and carrying the old
+  number over buried the tonal parts.
+* A test (370 total, 32 suites): a kit read from WAVs on disk and played back at
+  the sample's own pitch, and a pad whose file is missing refused with its path.
+
+No kit ships with the repository yet, so the render path has only been exercised
+with synthesised test one-shots.
+
 ## 0.19.10 — drum kits
 
 Added:

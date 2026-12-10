@@ -299,14 +299,15 @@ as working elsewhere in the repository.
 
 ## Drum machine
 
-51. **Kits play samples, but nothing loads one from disk yet.** `drums::Kit` maps
-    each instrument to a sample with its own gain, pan, tuning and decay, and
-    `drums::KitPlayer` plays them one-shot from drum notes. What is missing: a kit
-    is built in code, not from files - `sampler::read_wav_mono` exists but no kit
-    loader calls it, so a real drum library cannot be dropped in. No trimming, no
-    reverse, no choke groups, no round-robin between pads, and the kit is not in
-    the project file or used by the renderer, which still plays drums through the
-    noise synth.
+51. **A kit plays, but no kit ships and none is saved.** `drums::Kit` maps each
+    instrument to a sample with its own gain, pan, tuning and decay,
+    `drums::KitPlayer` plays them one-shot from drum notes, `read_kit_samples` reads
+    one WAV per pad from a directory, and `genesis_render --kit DIR` plays the
+    generated drum grid from those samples instead of the noise synth. What is
+    missing: there is no kit in the repository and no kit generator, so the render
+    path has only been exercised with synthesised test one-shots; a kit is not in
+    the project file; there is no trimming, reverse, choke group or round-robin
+    between pads; and the default render still uses the noise synth.
 52. **Step probability is applied when generating, not when playing.** A step
     keeps its velocity, offset and ratchet, but the probability lane is decided at
     generation time so a pattern is reproducible as data.

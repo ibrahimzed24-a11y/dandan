@@ -45,6 +45,12 @@ struct LoadedPad {
     sampler::Sample sample;
 };
 
+// Reads one WAV per pad from `directory`, named after the pad's sample, and returns
+// the samples with their names set. A missing or unreadable file is an error with
+// the path in it, not a pad that plays silence.
+bool read_kit_samples(const Kit& kit, const std::string& directory, std::vector<sampler::Sample>* out,
+                      std::string* error);
+
 class KitPlayer {
 public:
     static constexpr int kMaxVoices = 64;

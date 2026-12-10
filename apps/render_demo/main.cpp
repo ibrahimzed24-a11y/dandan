@@ -9,6 +9,7 @@
 #include "genesis/dsp/dynamics.hpp"
 #include "genesis/mixer/processor.hpp"
 #include "genesis/drums/drums.hpp"
+#include "genesis/drums/kit.hpp"
 #include "genesis/groove/groove.hpp"
 #include "genesis/instrument/synth.hpp"
 #include "genesis/midi/writer.hpp"
@@ -38,6 +39,7 @@ struct Options {
     std::string out_dir = ".";
     bool intelligence = true;
     bool groove = false;             // render the full groove generator instead of the project
+    std::string kit_dir;             // play the drums from a kit of WAVs in this directory
     std::string bass_type = "Rolling Bass";
 };
 
@@ -51,7 +53,9 @@ void usage() {
         "  --bars N      length (default 8)\n"
         "  --out DIR     output directory (default .)\n"
         "  --groove      render the full groove generator (drums, bass, arp) instead\n"
-        "  --bass TYPE   bassline type for --groove (default 'Rolling Bass')\n");
+        "  --bass TYPE   bassline type for --groove (default 'Rolling Bass')\n"
+        "  --kit DIR     play the drums from a kit: DIR must hold one WAV per instrument,\n"
+        "                named Kick.wav, Snare.wav, Clap.wav, Closed Hat.wav and so on\n");
 }
 
 double rms_of(const genesis::instrument::RenderResult& render) {
@@ -87,6 +91,51 @@ genesis::midi::MidiSequence filter_channels(const genesis::midi::MidiSequence& s
 
 }  // namespace
 
+// Plays a drum track through a kit player. Triggers land on the exact frame their
+// tick falls on: the player is advanced up to each hit before the hit fires, so a
+// sixteenth at 124 bpm is where the grid says it is, not at the start of a block.
+void render_kit_track(const genesis::midi::MidiTrack& track, genesis::drums::KitPlayer& player,
+                      double sample_rate, double bpm, int ppq, std::size_t frames,
+                      std::vector<double>& left, std::vector<double>& right) {
+    struct Hit {
+        std::size_t frame = 0;
+        int note = 0;
+        double velocity = 0.0;
+    };
+    std::vector<Hit> hits;
+    for (const auto& event : track.events) {
+        if (event.type != genesis::midi::MidiEventType::NoteOn || event.velocity <= 0) {
+            continue;
+        }
+        const double seconds = static_cast<double>(event.tick) / static_cast<double>(ppq) * 60.0 / bpm;
+        const auto frame = static_cast<std::size_t>(seconds * sample_rate);
+        hits.push_back(Hit{std::min(frame, frames), event.note, static_cast<double>(event.velocity) / 127.0});
+    }
+    std::sort(hits.begin(), hits.end(), [](const Hit& a, const Hit& b) { return a.frame < b.frame; });
+    left.assign(frames, 0.0);
+    right.assign(frames, 0.0);
+    const std::size_t chunk = 256;
+    std::vector<float> block_left(chunk, 0.0f);
+    std::vector<float> block_right(chunk, 0.0f);
+    std::size_t cursor = 0;
+    auto advance_to = [&](std::size_t target) {
+        while (cursor < target) {
+            const std::size_t here = std::min(chunk, target - cursor);
+            player.render(block_left.data(), block_right.data(), static_cast<int>(here));
+            for (std::size_t i = 0; i < here; ++i) {
+                left[cursor + i] = block_left[i];
+                right[cursor + i] = block_right[i];
+            }
+            cursor += here;
+        }
+    };
+    for (const Hit& hit : hits) {
+        advance_to(hit.frame);
+        player.trigger(hit.note, hit.velocity);
+    }
+    advance_to(frames);
+}
+
 int main(int argc, char** argv) {
     Options options;
     for (int i = 1; i < argc; ++i) {
@@ -115,6 +164,8 @@ int main(int argc, char** argv) {
             options.out_dir = next("--out");
         } else if (flag == "--groove") {
             options.groove = true;
+        } else if (flag == "--kit") {
+            options.kit_dir = next("--kit");
         } else if (flag == "--bass") {
             options.bass_type = next("--bass");
         } else {
@@ -278,7 +329,7 @@ int main(int argc, char** argv) {
     // guessed, and printed.
     const double tonal_rms = rms_of(tonal_render);
     const double drum_rms = rms_of(drum_render);
-    const double drum_match = drum_rms > 0.0 ? std::clamp(0.55 * tonal_rms / drum_rms, 1.0, 8.0) : 1.0;
+    double drum_match = drum_rms > 0.0 ? std::clamp(0.55 * tonal_rms / drum_rms, 0.05, 8.0) : 1.0;
     genesis::instrument::RenderResult drum_scaled = drum_render;
     for (std::size_t i = 0; i < drum_scaled.frames; ++i) {
         drum_scaled.left[i] = static_cast<float>(static_cast<double>(drum_scaled.left[i]) * drum_match);
@@ -323,6 +374,79 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "nothing to render\n");
         return 1;
     }
+    // A kit, if one was given: the drum part is played from samples instead of the
+    // noise synth. The part keeps its length, so everything downstream lines up.
+    if (!options.kit_dir.empty()) {
+        if (!groove_result.has_value()) {
+            std::fprintf(stderr, "--kit needs --groove: the kit plays the generated drum grid\n");
+            return 2;
+        }
+        genesis::drums::Kit kit;
+        kit.name = "render kit";
+        for (const auto& channel : groove_result->drums.channels) {
+            if (kit.pad_for(channel.instrument) != nullptr) {
+                continue;   // one pad per instrument, which is what a kit is
+            }
+            genesis::drums::Pad pad;
+            pad.instrument = channel.instrument;
+            pad.sample = genesis::drums::instrument_name(channel.instrument);
+            kit.pads.push_back(std::move(pad));
+        }
+        std::vector<genesis::sampler::Sample> kit_samples;
+        if (!genesis::drums::read_kit_samples(kit, options.kit_dir, &kit_samples, &error)) {
+            std::fprintf(stderr, "kit: %s\n", error.c_str());
+            return 1;
+        }
+        genesis::drums::KitPlayer kit_player;
+        if (!kit_player.load(kit, kit_samples, tonal.sample_rate, &error)) {
+            std::fprintf(stderr, "kit: %s\n", error.c_str());
+            return 1;
+        }
+        const int track_ppq = sequence.ppq > 0 ? sequence.ppq : genesis::kDefaultPpq;
+        bool replaced = false;
+        for (std::size_t i = 0; i < parts.size() && !replaced; ++i) {
+            if (!parts[i].percussion) {
+                continue;
+            }
+            for (const auto& track : sequence.tracks) {
+                if (track.name != parts[i].name) {
+                    continue;
+                }
+                std::vector<double> kit_left;
+                std::vector<double> kit_right;
+                render_kit_track(track, kit_player, tonal.sample_rate, sequence.bpm, track_ppq, parts[i].left.size(),
+                                 kit_left, kit_right);
+                parts[i].left = std::move(kit_left);
+                parts[i].right = std::move(kit_right);
+                replaced = true;
+                break;
+            }
+        }
+        if (!replaced) {
+            std::fprintf(stderr, "--kit found no drum part to play\n");
+            return 1;
+        }
+        std::printf("kit         : %zu pads read from %s, drums played from samples\n",
+                    kit_player.pad_count(), options.kit_dir.c_str());
+    }
+
+    // The level match was measured against the noise synth. If a kit replaced the
+    // drums, measure it again on what is actually going to be mixed: a sampled kick
+    // is nothing like the synthesised one, and carrying the old number over would
+    // bury the tonal parts under the drums.
+    for (const auto& part : parts) {
+        if (!part.percussion) {
+            continue;
+        }
+        double sum = 0.0;
+        for (const double value : part.left) {
+            sum += value * value;
+        }
+        const double part_rms = part.left.empty() ? 0.0 : std::sqrt(sum / static_cast<double>(part.left.size()));
+        drum_match = part_rms > 0.0 ? std::clamp(0.55 * tonal_rms / part_rms, 0.05, 8.0) : 1.0;
+        break;
+    }
+
     std::size_t total_frames = 0;
     for (const auto& part : parts) {
         total_frames = std::max(total_frames, part.left.size());

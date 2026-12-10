@@ -79,6 +79,28 @@ Kit Kit::from_instruments(const std::vector<Instrument>& instruments, const std:
     return kit;
 }
 
+bool read_kit_samples(const Kit& kit, const std::string& directory, std::vector<sampler::Sample>* out,
+                      std::string* error) {
+    if (out == nullptr) {
+        return fail(error, "no place to put the kit samples");
+    }
+    if (!kit.validate(error)) {
+        return false;
+    }
+    out->clear();
+    for (const Pad& pad : kit.pads) {
+        const std::string path = directory + "/" + pad.sample + ".wav";
+        sampler::Sample sample;
+        std::string read_error;
+        if (!sampler::read_wav_mono(path, &sample, &read_error)) {
+            return fail(error, "pad " + instrument_name(pad.instrument) + ": " + path + ": " + read_error);
+        }
+        sample.name = pad.sample;
+        out->push_back(std::move(sample));
+    }
+    return true;
+}
+
 bool KitPlayer::load(const Kit& kit, const std::vector<sampler::Sample>& samples, double sample_rate,
                      std::string* error) {
     if (sample_rate <= 0.0) {

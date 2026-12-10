@@ -1,9 +1,11 @@
 // Drum kits: which sample a pad plays, and the player that plays it.
 #include "genesis/drums/kit.hpp"
+#include "genesis/instrument/synth.hpp"
 #include "alloc_probe.hpp"
 #include "harness.hpp"
 
 #include <cmath>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -227,4 +229,44 @@ TEST(kit, a_kit_from_instruments_has_one_pad_per_instrument_at_unity) {
     CHECK(kit.pad_for(Instrument::Crash) == nullptr);
     std::string error;
     CHECK(kit.validate(&error));
+}
+
+TEST(kit, a_kit_is_read_from_wav_files_in_a_directory) {
+    // Two WAVs on disk, one per pad, named after the pad's sample. The loader reads
+    // them and the player plays what was read, which is the whole path a real drum
+    // library would take.
+    const std::string directory = "/tmp/genesis-kit-test";
+    std::filesystem::create_directories(directory);
+    auto write = [&](const std::string& name, double frequency) {
+        const sampler::Sample sample = tone(name, frequency);
+        instrument::RenderResult render;
+        render.sample_rate = sample.sample_rate;
+        render.frames = sample.frames.size();
+        render.left.assign(sample.frames.begin(), sample.frames.end());
+        render.right.assign(sample.frames.begin(), sample.frames.end());
+        std::string error;
+        return instrument::write_wav(directory + "/" + name + ".wav", render, &error);
+    };
+    CHECK(write("kick", 220.0));
+    CHECK(write("hat", 880.0));
+
+    Kit kit = two_pad_kit();
+    std::vector<sampler::Sample> samples;
+    std::string error;
+    CHECK(read_kit_samples(kit, directory, &samples, &error));
+    CHECK_EQ(samples.size(), static_cast<std::size_t>(2));
+    CHECK_EQ(samples[0].name, std::string("kick"));
+    CHECK(!samples[0].frames.empty());
+
+    KitPlayer player;
+    CHECK(player.load(kit, samples, 48000.0, &error));
+    player.trigger(36, 1.0);
+    CHECK_NEAR(measured_frequency(render_frames(player, 24000), 48000.0), 220.0, 2.0);
+
+    // A pad with no file on disk is refused with the path in the reason.
+    Kit missing = two_pad_kit();
+    missing.pads[1].sample = "cowbell";
+    CHECK(!read_kit_samples(missing, directory, &samples, &error));
+    CHECK(error.find("cowbell.wav") != std::string::npos);
+    std::filesystem::remove_all(directory);
 }
