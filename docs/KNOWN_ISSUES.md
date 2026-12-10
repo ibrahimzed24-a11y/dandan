@@ -445,11 +445,12 @@ as working elsewhere in the repository.
     oscillator stack plays at whatever level it was given, and the built-in
     instrument still uses its own internal ADSR. Connecting the two, with the filter
     envelope and the modulation matrix, is the rest of this stage.
-79. **There is no modulation matrix in the voice.** The oscillator
+79. **The modulation matrix is arithmetic, not a running voice.** The oscillator
     stack can be swept, detuned and layered, but nothing filters it after the fact
     and nothing modulates its parameters per sample. `engine/dsp` has biquads and
     `engine/modulation` has LFOs, steps and macros for the generators; neither is
-    attached to a voice.
+    attached to a voice. `engine/voice` now has a filter and a matrix of its own, but
+    nothing calls them yet.
 
 80. **The filter, the envelope and the oscillators are three pieces, not a voice.**
     Each is tested on its own and none of them calls the others: the oscillator stack

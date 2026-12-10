@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.19.17 — The modulation matrix and its LFOs (stage 3, third part)
+
+Added to `engine/voice`:
+
+* `Lfo`: sine, triangle, saw, square and sample-and-hold, per sample, seeded so a
+  sample-and-hold run reproduces.
+* `ModMatrix`: up to 16 routes from nine sources (two envelopes, two LFOs, velocity,
+  key, mod wheel, a seeded random value, a constant) to seven destinations (pitch in
+  cents, cutoff, resonance, level, wavetable scan position, pan, drive). Every
+  destination is an offset except level, which is a scale starting at 1.
+
+9 new tests (420 total, 37 suites). The three parts of the stage exist and are
+measured; assembling them into one playable voice is the next thing.
+
 ## 0.19.16 — The voice filter (stage 3, second part)
 
 Added `Filter` to `engine/voice`: a two-pole state-variable section in
