@@ -75,11 +75,15 @@ void Voice::note_on(int midi_note, double velocity01) noexcept {
 
     stack_.set_frequency(frequency_hz_);
     stack_.note_on(frequency_hz_, velocity_, true);
-    filter_left_.reset();
-    filter_right_.reset();
-    amp_.reset();
+    // A voice that was already sounding (a retrigger, or a stolen slot) keeps its
+    // filter state and its envelope level: the note attacks from where the voice is
+    // instead of jumping to silence and back, which would click.
+    if (!amp_.active()) {
+        filter_left_.reset();
+        filter_right_.reset();
+        filter_env_.reset();
+    }
     amp_.note_on();
-    filter_env_.reset();
     filter_env_.note_on();
     lfo1_.note_on(settings_.lfo1.phase);
     lfo2_.note_on(settings_.lfo2.phase);

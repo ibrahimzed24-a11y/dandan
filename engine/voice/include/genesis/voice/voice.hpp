@@ -51,6 +51,12 @@ public:
     void set_pitch_bend(double semitones) noexcept;
 
     bool active() const noexcept { return amp_.active(); }
+    double amp_level() const noexcept { return amp_.level(); }
+    // What the voice is actually putting out: the envelope times the velocity. This
+    // is the level a stealing rule should look at, because two voices at the same
+    // envelope level can be very different in the mix.
+    double output_level() const noexcept { return amp_.level() * velocity_; }
+    double filter_cutoff_hz() const noexcept { return filter_left_.cutoff_hz(); }
     int midi_note() const noexcept { return note_; }
     double frequency_hz() const noexcept { return frequency_hz_; }
     const ModOutputs& modulation() const noexcept { return mod_; }

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.19.19 — Polyphony
+
+Added `Polyphony` to `engine/voice`: a fixed pool of up to sixteen voices, note
+allocation with three stealing rules (quietest, oldest, nearest), a repeated note
+retriggering its own voice rather than spending a second, and statistics for note-ons,
+retriggers and steals. A voice that is stolen or retriggered keeps its filter state
+and envelope level and attacks from where it is, so the change does not click.
+
+`genesis_osc` now also renders `genesis-poly-chords.wav`, four held chords through
+the pool.
+
+10 new tests (438 total, 39 suites). The quietest rule looks at what a voice is
+actually putting out (envelope times velocity), which the first version did not: it
+compared envelope levels, so two voices at the same envelope level tied and the rule
+picked the first slot rather than the quiet note. The test caught it.
+
 ## 0.19.18 — The voice (stage 3, fourth part)
 
 Added `Voice` to `engine/voice`: the oscillator stack through the filter into the

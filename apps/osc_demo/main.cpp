@@ -9,6 +9,7 @@
 //            the difference is audible rather than asserted
 #include "genesis/instrument/synth.hpp"
 #include "genesis/oscillator/oscillator.hpp"
+#include "genesis/voice/polyphony.hpp"
 #include "genesis/voice/voice.hpp"
 
 #include <algorithm>
@@ -281,6 +282,72 @@ bool render_voice(const std::string& path, Summary* summary, double* cutoff_swin
     return write_file(path, left, right, 1.0, summary);
 }
 
+// Four chords played by the voice pool, so polyphony is heard and not just tested:
+// eight voices, a held chord at a time, with the last chord left to ring out.
+bool render_poly(const std::string& path, Summary* summary, int* peak_voices, int* stolen) {
+    using genesis::voice::PolySettings;
+    using genesis::voice::Polyphony;
+
+    const Wavetable table = Wavetable::preset("basic");
+    PolySettings settings;
+    settings.max_voices = 8;
+    settings.stealing = genesis::voice::Stealing::Quietest;
+    settings.voice.stack.sample_rate = kSampleRate;
+    settings.voice.stack.unison = 2;
+    settings.voice.stack.unison_detune_cents = 9.0;
+    settings.voice.stack.unison_spread = 0.85;
+    settings.voice.stack.wavetable_level = 0.4;
+    settings.voice.stack.drift_cents = 3.0;
+    settings.voice.stack.seed = 33u;
+    settings.voice.stack.scan.mode = ScanMode::PingPong;
+    settings.voice.stack.scan.rate_hz = 0.3;
+    settings.voice.amp_envelope.attack_s = 0.03;
+    settings.voice.amp_envelope.decay_s = 0.3;
+    settings.voice.amp_envelope.sustain = 0.6;
+    settings.voice.amp_envelope.release_s = 0.5;
+    settings.voice.filter_envelope.attack_s = 0.02;
+    settings.voice.filter_envelope.decay_s = 0.5;
+    settings.voice.filter_envelope.sustain = 0.3;
+    settings.voice.filter_envelope.release_s = 0.5;
+    settings.voice.filter.cutoff_hz = 500.0;
+    settings.voice.filter.resonance = 0.25;
+    settings.voice.filter.env_amount_hz = 3500.0;
+    std::string error;
+    if (!settings.validate(&error)) {
+        std::fprintf(stderr, "poly settings refused: %s\n", error.c_str());
+        return false;
+    }
+
+    // A minor, F major, C major, G major: four held chords, four notes each.
+    const int chords[4][4] = {{57, 60, 64, 69}, {53, 57, 60, 65}, {48, 52, 55, 60}, {55, 59, 62, 67}};
+    const double chord_seconds = 1.3;
+    const std::size_t chord_frames = static_cast<std::size_t>(chord_seconds * kSampleRate);
+    const std::size_t total = chord_frames * 4 + static_cast<std::size_t>(1.6 * kSampleRate);
+    std::vector<double> left(total, 0.0);
+    std::vector<double> right(total, 0.0);
+
+    Polyphony pool;
+    pool.prepare(settings, &table);
+    std::size_t done = 0;
+    for (int chord = 0; chord < 4; ++chord) {
+        for (int voice = 0; voice < 4; ++voice) pool.note_on(chords[chord][voice], 0.8);
+        const std::size_t end = static_cast<std::size_t>(chord + 1) * chord_frames;
+        while (done + 256 <= end) {
+            pool.render(left.data() + done, right.data() + done, 256);
+            done += 256;
+        }
+        for (int voice = 0; voice < 4; ++voice) pool.note_off(chords[chord][voice]);
+    }
+    while (done + 256 <= total) {
+        pool.render(left.data() + done, right.data() + done, 256);
+        done += 256;
+    }
+    *peak_voices = pool.stats().peak_voices;
+    *stolen = static_cast<int>(pool.stats().stolen);
+    fade(left, right, 0.01);
+    return write_file(path, left, right, 1.0, summary);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -308,12 +375,18 @@ int main(int argc, char** argv) {
     double third_in_middle = 0.0;
     Summary voice_summary;
     double cutoff_swing = 0.0;
-    const bool ok = render_voice(out_dir + "/genesis-voice-phrase.wav", &voice_summary, &cutoff_swing) &&
+    Summary poly_summary;
+    int peak_voices = 0;
+    int stolen = 0;
+    const bool ok = render_poly(out_dir + "/genesis-poly-chords.wav", &poly_summary, &peak_voices, &stolen) &&
+                    render_voice(out_dir + "/genesis-voice-phrase.wav", &voice_summary, &cutoff_swing) &&
                     render_scan(out_dir + "/genesis-osc-scan.wav", &scan_summary, &third_at_start, &third_in_middle) &&
                     render_analog(out_dir + "/genesis-osc-analog.wav", &analog_summary) &&
                     render_alias(out_dir + "/genesis-osc-alias.wav", &alias_summary, &naive_alias, &table_alias);
     if (!ok) return 1;
 
+    std::printf("poly   : %s/genesis-poly-chords.wav, peak %.3f, rms %.3f, %d clipped, %d voices at once, %d stolen\n",
+                out_dir.c_str(), poly_summary.peak, poly_summary.rms, poly_summary.clipped, peak_voices, stolen);
     std::printf("voice  : %s/genesis-voice-phrase.wav, peak %.3f, rms %.3f, %d clipped\n", out_dir.c_str(),
                 voice_summary.peak, voice_summary.rms, voice_summary.clipped);
     std::printf("         the LFO route moved the cutoff by up to %.0f Hz while the phrase played\n", cutoff_swing);

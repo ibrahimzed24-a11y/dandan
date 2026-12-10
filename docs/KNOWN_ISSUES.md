@@ -453,12 +453,12 @@ as working elsewhere in the repository.
     attached to a voice. `engine/voice` has its own filter, matrix and voice; the
     generator-side modulation still talks to the old instrument.
 
-80. **A voice is one note, and there is no polyphony above it.** `Voice` plays a
-    single note: oscillators into the filter into the amplifier. A polyphonic
-    instrument needs a voice pool with allocation and stealing, which is what
-    `engine/instrument` already does for its own simpler voice and what the new voice
-    does not have yet. Nothing in the project plays these voices either: the
-    generators still render through `engine/instrument`.
+80. **The pool is sixteen voices and it steals by retriggering.** `Polyphony` holds
+    a fixed pool with three stealing rules, but a stolen voice is reused immediately:
+    it attacks from its current level, which does not click, but there is no short
+    fade-out of the stolen note either, so the old note stops abruptly rather than
+    dissolving. There is also no sustain pedal (CC 64), no note-off velocity, and no
+    way to grow the pool beyond sixteen.
 81. **Pitch modulation runs once per block, not per sample.** The matrix's pitch
     route and pitch bend are applied at the start of each block, because moving the
     oscillators means recomputing every unison detune ratio. At 256-frame blocks that
