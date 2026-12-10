@@ -44,6 +44,8 @@ public:
     }
 
     std::size_t size() const noexcept { return slots_.size(); }
+    std::vector<Slot>& slots() noexcept { return slots_; }
+    const std::vector<Slot>& slots() const noexcept { return slots_; }
     const Slot& slot(std::size_t index) const { return slots_[index]; }
     Slot& mutable_slot(std::size_t index) { return slots_[index]; }
     void clear() noexcept { slots_.clear(); }

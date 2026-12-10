@@ -1,6 +1,7 @@
 // The mixer model and its routing graph. No audio: these are the rules the audio
 // engine will depend on, checked on the graph itself.
 #include "genesis/mixer/mixer.hpp"
+#include "genesis/mixer/processor.hpp"
 #include "harness.hpp"
 
 #include <string>
@@ -205,4 +206,131 @@ TEST(mixer, insert_order_is_kept_and_bypass_and_wet_are_per_slot) {
     CHECK_EQ(channel.inserts[1].plugin, std::string("genesis.compressor"));
     CHECK(channel.inserts[1].bypassed);
     CHECK_NEAR(channel.inserts[1].wet, 0.35, 1e-12);
+}
+
+namespace {
+
+std::vector<double> sine_buffer(double amplitude, double frequency_hz, double sample_rate, std::size_t frames,
+                                double phase_offset = 0.0) {
+    std::vector<double> out(frames, 0.0);
+    for (std::size_t i = 0; i < frames; ++i) {
+        out[i] = amplitude * std::sin(2.0 * 3.14159265358979323846 * frequency_hz *
+                                          static_cast<double>(i) / sample_rate + phase_offset);
+    }
+    return out;
+}
+
+double rms(const std::vector<double>& buffer, std::size_t from = 0) {
+    if (from >= buffer.size()) {
+        return 0.0;
+    }
+    double sum = 0.0;
+    for (std::size_t i = from; i < buffer.size(); ++i) {
+        sum += buffer[i] * buffer[i];
+    }
+    return std::sqrt(sum / static_cast<double>(buffer.size() - from));
+}
+
+}  // namespace
+
+TEST(mixer, an_insert_runs_its_dsp_on_that_channel_only) {
+    Mixer mixer;
+    Channel low;
+    low.name = "low";
+    Channel high;
+    high.name = "high";
+    // The second channel gets a 4 kHz high-pass insert.
+    dsp::Biquad filter;
+    dsp::BiquadSettings eq;
+    eq.kind = dsp::FilterKind::HighPass;
+    eq.frequency_hz = 4000.0;
+    eq.q = 0.707;
+    std::string error;
+    CHECK(filter.configure(eq, 48000.0, &error));
+    Insert insert;
+    insert.plugin = "hp";
+    insert.effect = dsp::Effect{filter};
+    high.inserts.push_back(insert);
+    CHECK(mixer.add_channel(low) >= 0);
+    CHECK(mixer.add_channel(high) >= 0);
+
+    MixerProcessor processor;
+    CHECK(processor.prepare(mixer, 48000.0, &error));
+    CHECK_EQ(processor.prepared_channels(), 2);
+    CHECK_EQ(processor.chain_size(0), static_cast<std::size_t>(0));
+    CHECK_EQ(processor.chain_size(1), static_cast<std::size_t>(1));
+
+    const std::size_t frames = 4800;
+    const auto tone = sine_buffer(0.5, 200.0, 48000.0, frames);
+    std::vector<Source> sources(2);
+    sources[0] = Source{tone.data(), tone.data(), frames};
+    sources[1] = Source{tone.data(), tone.data(), frames};
+
+    std::vector<double> left;
+    std::vector<double> right;
+    processor.process(mixer, sources, left, right);
+    CHECK_EQ(left.size(), frames);
+
+    // The channel with the high-pass is almost silent at 200 Hz; the plain one
+    // passes the tone at its own level. Both are centred, so each is 3 dB down
+    // on each side, and the master is their sum.
+    const double plain = processor.channel_meter(0).rms_db();
+    const double filtered = processor.channel_meter(1).rms_db();
+    CHECK(filtered < plain - 30.0);
+    CHECK_NEAR(plain, 10.0 * std::log10(0.125 * 0.5), 0.5);   // 0.5 sine, equal-power centre
+    CHECK(rms(left, 1000) > 0.0);
+    CHECK_NEAR(processor.master_meter().correlation(), 1.0, 1e-3);   // left and right are the same signal
+
+    // Bypassing the insert puts the tone back.
+    mixer.mutable_channel(1)->inserts[0].bypassed = true;
+    CHECK(processor.prepare(mixer, 48000.0, &error));
+    processor.process(mixer, sources, left, right);
+    CHECK_NEAR(processor.channel_meter(1).rms_db(), plain, 0.5);
+}
+
+TEST(mixer, a_hosted_plugin_insert_is_reported_and_skipped_rather_than_faked) {
+    Mixer mixer;
+    Channel channel;
+    channel.name = "vst";
+    Insert hosted;
+    hosted.plugin = "com.example.some-synth";
+    channel.inserts.push_back(hosted);
+    CHECK(mixer.add_channel(channel) >= 0);
+    MixerProcessor processor;
+    std::string error;
+    CHECK(processor.prepare(mixer, 48000.0, &error));
+    CHECK(!error.empty());
+    CHECK_EQ(processor.chain_size(0), static_cast<std::size_t>(0));
+}
+
+TEST(mixer, mute_and_fader_change_what_reaches_the_master) {
+    Mixer mixer;
+    Channel channel;
+    channel.name = "one";
+    CHECK(mixer.add_channel(channel) >= 0);
+    MixerProcessor processor;
+    std::string error;
+    CHECK(processor.prepare(mixer, 48000.0, &error));
+    const std::size_t frames = 4800;
+    const auto tone = sine_buffer(0.5, 440.0, 48000.0, frames);
+    std::vector<Source> sources(1);
+    sources[0] = Source{tone.data(), tone.data(), frames};
+    std::vector<double> left;
+    std::vector<double> right;
+    processor.process(mixer, sources, left, right);
+    const double open_level = rms(left, 1000);
+
+    // -6 dB on the fader is half the amplitude.
+    mixer.mutable_channel(0)->volume_db = -6.0;
+    CHECK(processor.prepare(mixer, 48000.0, &error));
+    processor.process(mixer, sources, left, right);
+    const double quieter = rms(left, 1000);
+    CHECK_NEAR(quieter / open_level, 0.501, 0.02);
+
+    // Muted is silent, and the meter says so rather than the buffer being stale.
+    mixer.mutable_channel(0)->mute = true;
+    CHECK(processor.prepare(mixer, 48000.0, &error));
+    processor.process(mixer, sources, left, right);
+    CHECK_NEAR(rms(left), 0.0, 1e-12);
+    CHECK(processor.channel_meter(0).peak_db() < -200.0);
 }

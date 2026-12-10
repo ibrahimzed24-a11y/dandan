@@ -44,6 +44,7 @@ add_library(genesis_core STATIC
     engine/sampler/src/sampler.cpp
     engine/midi_input/src/normalizer.cpp
     engine/mixer/src/mixer.cpp
+    engine/mixer/src/processor.cpp
     engine/plugins/src/descriptor.cpp
     engine/profiles/src/profiles.cpp
     engine/drums/src/drums.cpp

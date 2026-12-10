@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.19.0 — the mixer runs its inserts
+
+Added:
+
+* `mixer::MixerProcessor`: builds one insert chain per channel from the mixer's
+  own insert list, then renders a block: inserts first, then the fader, pan, mute,
+  solo and the bus gains on the channel's path, summed into the master. Peak, RMS,
+  clip and correlation meters per channel and on the master.
+* `Insert` can now hold a configured native effect next to a hosted plugin id. A
+  hosted plugin is skipped and reported by `prepare`, never faked.
+* Tests: 3 new tests (339 total). A 4 kHz high-pass insert on one of two channels
+  leaves that channel 30 dB quieter at 200 Hz while the other passes untouched;
+  bypassing it restores the level; mute and a -6 dB fader change the master by the
+  amount they should; a hosted plugin insert is reported and skipped.
+
 ## 0.18.4 — insert chain and meter
 
 Added:

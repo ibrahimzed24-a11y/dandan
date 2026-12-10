@@ -350,3 +350,14 @@ as working elsewhere in the repository.
     calling `groove::generate` directly. There is no project-level groove, no
     routing of a groove into the built-in instrument, and nothing in the project
     file that records one.
+
+## Mixer processing
+
+69. **Channel inserts run; nothing else in the mixer processes audio yet.** A
+    channel's insert chain, its fader, pan, mute and solo and the bus gains on its
+    path are applied. Sends and returns are in the model but do not carry audio
+    yet, bus channels are not processed as their own strips, there is no sidechain
+    and no parallel path, and automation does not move anything.
+70. **A hosted plugin insert is skipped, with a reason.** There is no plugin host
+    here. `MixerProcessor::prepare` reports the plugin id it could not run instead
+    of pretending the slot did something.

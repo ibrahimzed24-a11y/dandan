@@ -8,6 +8,9 @@
 // channel.
 #pragma once
 
+#include "genesis/dsp/chain.hpp"
+
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -16,12 +19,15 @@ namespace genesis::mixer {
 enum class ChannelKind { Instrument = 0, Audio, Bus };
 std::string kind_name(ChannelKind kind);
 
-// An insert slot. `plugin` is an identifier the plugin layer resolves; the mixer
-// does not know what a plugin is beyond its id.
+// An insert slot. It holds either a native effect, already configured, or the
+// identifier of a hosted plugin for the plugin layer to resolve. The mixer model
+// does not care which: it keeps the order, the bypass and the wet amount, and
+// MixerProcessor runs whatever is there.
 struct Insert {
     std::string plugin;
     bool bypassed = false;
     double wet = 1.0;   // 0 dry .. 1 fully processed
+    std::optional<dsp::Effect> effect;   // a native effect, configured and ready
 };
 
 struct Send {
