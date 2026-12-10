@@ -558,6 +558,7 @@ std::string to_json(const Project& project) {
         patterns.push(pattern_to_json(pattern));
     }
     root.set("patterns", std::move(patterns));
+    root.set("session", session_to_json(project.session));
 
     return root.dump(2) + "\n";
 }
@@ -594,7 +595,8 @@ bool from_json(std::string_view text, Project& out, std::string* error, std::vec
     project.version = version;
 
     collect_unknown(root,
-                    {"format", "version", "name", "tempo", "meter", "key", "seed", "engines", "patterns"},
+                    {"format", "version", "name", "tempo", "meter", "key", "seed", "engines", "patterns",
+                     "session"},
                     "", warnings);
 
     if (const Value* name = root.find("name"); name != nullptr && name->is_string()) {
@@ -939,6 +941,12 @@ bool from_json(std::string_view text, Project& out, std::string* error, std::vec
                 }
             }
             project.patterns.push_back(std::move(pattern));
+        }
+    }
+
+    if (const Value* session = root.find("session"); session != nullptr) {
+        if (!session_from_json(*session, project.session, error, warnings)) {
+            return false;
         }
     }
 

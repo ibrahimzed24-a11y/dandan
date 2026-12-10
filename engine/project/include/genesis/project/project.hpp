@@ -19,6 +19,7 @@
 #include "genesis/midi/sequence.hpp"
 #include "genesis/modulation/modulation.hpp"
 #include "genesis/pattern/pattern.hpp"
+#include "genesis/project/session.hpp"
 #include "genesis/rhythm/rhythm.hpp"
 #include "genesis/theory/key.hpp"
 
@@ -51,6 +52,11 @@ struct Project {
     modulation::Settings modulation;
 
     std::vector<pattern::Pattern> patterns;
+
+    // The mixer, the plugins that were scanned and the instances this project
+    // depends on. Musical generation does not read it; it is here so a project
+    // reopens as it was closed.
+    Session session;
 };
 
 struct GenerationResult {

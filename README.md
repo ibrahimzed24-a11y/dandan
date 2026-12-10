@@ -56,6 +56,8 @@ AU and CLAP targets need macOS with Xcode and are not started.
 | Built-in instrument (polyphonic synth, ADSR, filter, pitch bend, mod wheel, parameter smoothing, offline WAV render) | Implemented, tested, allocation-free render loop |
 | Live MIDI input normaliser (note on/off, velocity, sustain, bend, mod, aftertouch, CC, stuck-note protection) | Implemented, tested; no device layer behind it yet |
 | Mixer and routing model (channels, buses, master, inserts, sends, mute, solo, cycle checks) | Implemented, tested; nothing renders through it yet |
+| Plugin descriptor and scan-result model (format, architecture, compatibility, failures) | Implemented, tested; nothing hosts a plugin |
+| Session persistence (mixer, scanned plugins, plugin instances and their state blobs) | Implemented, tested, round trip |
 | Sampler (mono sample, root note, interval playback, loop, ADSR, WAV read) | Implemented, tested, allocation-free render loop |
 | Standalone Studio (iPlug2) | Not started — needs macOS + Xcode |
 | VST3 / AU / CLAP | Not started — needs macOS + Xcode |
@@ -77,7 +79,7 @@ AU and CLAP targets need macOS with Xcode and are not started.
 * Not a finished product: `docs/KNOWN_ISSUES.md` lists every known gap, including
   the parts of each engine that are deliberately unfinished.
 
-247 automated tests across 23 suites, 0 failures. Clean under
+258 automated tests across 25 suites, 0 failures. Clean under
 AddressSanitizer + UndefinedBehaviorSanitizer with leak detection. See
 `docs/QA.md` for the test inventory and `docs/KNOWN_ISSUES.md` for what is
 deliberately unfinished.
@@ -87,7 +89,7 @@ deliberately unfinished.
 ```sh
 cmake -S . -B build
 cmake --build build -j
-cd build && ctest          # 23 suites
+cd build && ctest          # 25 suites
 ./genesis_demo --seed 20261210 --key C --scale natural_minor --bpm 124 --bars 8 --out /tmp/out
 ```
 

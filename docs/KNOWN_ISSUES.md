@@ -242,3 +242,24 @@ as working elsewhere in the repository.
     contribute; nothing accumulates it into a bus.
 39. **No plugin descriptors yet.** The insert slot carries a string identifier
     because the plugin layer that resolves it does not exist.
+
+## Plugin hosting and session persistence
+
+40. **Nothing hosts a plugin.** `engine/plugins` is a descriptor and scan-result
+    model: format, architecture, I/O counts, status and failure text. There is no
+    scanner, no loader, no GUI embedding and no crash isolation, because this
+    environment has no third-party plugins and no macOS.
+41. **Compatibility is a rule, not a test.** `incompatibility()` refuses an
+    unknown architecture and a mismatch with the host, but no real plugin has
+    been checked against it. Do not read it as tested compatibility.
+42. **Plugin state is an opaque base64 blob.** The project stores what a plugin
+    produced and never interprets it; there is no parameter mapping, no automation
+    lanes for plugin parameters, and no preset browser.
+43. **The mixer is still not an audio engine.** The session saves routing and
+    gains; nothing sums audio through it, and inserts only store an id, bypass and
+    wet.
+44. **No MIDI input assignments are persisted yet.** The MIDI normaliser exists
+    and the mixer exists, but which device feeds which track is not in the project
+    file.
+45. **Transport state is tempo and meter only.** No playhead position, no loop
+    range, no count-in, no recording takes.

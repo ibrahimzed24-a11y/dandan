@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.11.0 — plugin descriptors and session persistence
+
+Added:
+
+* `engine/plugins`: the descriptor and scan-result model a host needs before it
+  can honestly say a plugin will load: id, name, vendor, version, format
+  (VST3/AU/CLAP), architecture, I/O counts, instrument flag, scan status and the
+  failure text kept verbatim. `incompatibility()` refuses an unknown architecture
+  and a host mismatch and names both sides; `add()` keeps one entry per id and a
+  newer version wins; `search()` filters by text and instruments only.
+* `engine/project/session`: the session half of the project file. The mixer
+  (channels, buses, inserts, sends, faders, pan, mute, solo, routing) and the
+  plugin instances with their descriptor ids and opaque state blobs, base64
+  encoded so binary state survives a text file byte for byte. Loading validates
+  the routing graph and reports unknown session keys as warnings.
+* `Project::session` is saved and loaded with the rest of the project, and a
+  loaded project still regenerates the same music and saves to identical bytes.
+* Tests: 11 new tests (258 total, 25 suites).
+
 ## 0.10.0 — live MIDI input and the mixer model
 
 Added:

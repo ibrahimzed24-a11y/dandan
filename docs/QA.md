@@ -4,11 +4,11 @@
 
 ```sh
 cmake --build build -j && cd build && ctest --output-on-failure
-./build/genesis_tests              # all 247 tests
+./build/genesis_tests              # all 258 tests
 ./build/genesis_tests scheduler    # one suite
 ```
 
-## Test inventory (247 tests, 23 suites, 0 failures)
+## Test inventory (258 tests, 25 suites, 0 failures)
 
 | Suite | Tests | Covers |
 | --- | --- | --- |
@@ -34,6 +34,8 @@ cmake --build build -j && cd build && ctest --output-on-failure
 | `sampler` | 10 | Equal-temperament playback rates for unison, octave up, octave down and a semitone, plus a 24 kHz recording played in a 48 kHz engine measured back at 440 Hz; a played note at the root measured at 440 Hz and an octave up at 880 Hz; a one-shot stopping at the end of the recording while the note is still held; a looped 0.25 s sample held for two seconds still at 440 Hz with no step at the loop wrap; attack rising, sustain holding and release falling to exact silence; zero heap allocations in the render loop; polyphony capped at the configured voice count with released voices stolen first; a WAV written by the engine read back sample-identical within 16-bit quantisation; a four-note sequence rendering with 4 note-ons, 4 note-offs, finite output and no subnormals; invalid samples and seven invalid settings refused |
 | `midi_input` | 9 | A note-on and note-off pair up with nothing left held; a note-on with velocity zero is a note-off; retriggering a held note releases the old one first; the sustain pedal holds a released key and lifting it releases the note; a device disappearing flushes every held note and flushing twice is harmless; a channel filter ignores other channels; bend, mod wheel and aftertouch are kept as values with bend converted to semitones; a full held table drops the new note instead of forgetting an old one; a short output buffer is never overrun |
 | `mixer` | 10 | Equal-power pan law at centre, in decibels on the fader and hard left and right; mute on a channel and on a bus that feeds it; solo keeping the soloed channel's path through its bus open while silencing neighbours; bus gain multiplying into the master; pre- and post-fader sends including a muted channel sending nothing; routing cycles, a channel routed to itself, dangling destinations and a send that feeds back all refused; out-of-range volume, pan, send level and insert wet refused; a full board refusing another channel; insert order, bypass and wet kept per slot |
+| `plugins` | 6 | Format and architecture names parsing both ways; compatibility refused when it cannot be proven (wrong architecture with both sides named, unknown architecture, crashed scan, a failed scan's own reason kept); scan counts of usable and failed plugins; the same plugin scanned twice keeping one entry and the newer version; case-insensitive search with an instruments-only filter; a plugin with no outputs not counting as audio |
+| `session` | 5 | Base64 round trip of binary bytes including NUL and 0xFF, and refusal of malformed text; the mixer restored channel for channel with identical gains and a valid graph; scanned plugins and instance state blobs restored including a crashed plugin's failure text; a project keeping its session while still generating the same music, with a second save producing identical bytes; a broken session refused with a reason and an unknown session key reported as a warning |
 | `milestone` | 5 | The acceptance path: seed → patterns → events → `.mid` → parse back → identical bytes; save/reload/regenerate; seed and key sensitivity |
 
 ## Acceptance criteria from the blueprint (section 5) and where they stand
@@ -52,6 +54,8 @@ cmake --build build -j && cd build && ctest --output-on-failure
 | Sample playback | Tested by measurement: interval maths, pitch read back from the rendered samples, loop wrap, one-shot end, envelope, allocation-free render. One sample at a time per voice, no multisampling, no key zones. |
 | Live MIDI input | Tested by feeding raw message sequences: pairing, velocity zero, retrigger, sustain, device loss, channel filter, bend and wheel values. No OS MIDI device layer exists here, so no hardware has been touched. |
 | Mixer routing | Tested on the graph: gain, pan, mute, solo, buses, sends, cycles. No audio is rendered through the mixer yet. |
+| Plugin descriptor model | Tested as data: compatibility, failures, deduplication, search. No plugin has been scanned or loaded, because none exists in this environment. |
+| Session persistence | Tested: mixer, plugin descriptors and instance state blobs survive a save and load, and the music regenerates identically. |
 | Host synchronisation, plugin automation, plugin hosting, UI | Not applicable yet — those layers do not exist |
 
 ## Extra verification beyond the C++ tests
