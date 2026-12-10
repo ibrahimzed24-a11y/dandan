@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.10.0 — live MIDI input and the mixer model
+
+Added:
+
+* `engine/midi_input`: a normaliser that turns raw device messages into the
+  engine's own events. Note-on with velocity zero is a note-off, a retrigger
+  releases the old note first, the sustain pedal holds released keys and lifting
+  it releases them, a channel filter is honoured, bend and mod wheel and
+  aftertouch are kept as values, and `flush()` produces a note-off for everything
+  still held so a device disappearing or a transport stop cannot leave a stuck
+  note. A full held-note table drops the new note rather than forgetting an old
+  one, and a short output buffer is never overrun.
+* `engine/mixer`: channels, buses, master, insert slots with bypass and wet,
+  pre- and post-fader sends, volume in dB, equal-power pan, mute and solo, and a
+  `validate()` that refuses cycles (including a send that feeds back), dangling
+  destinations, self-routes and out-of-range values.
+* `docs/PLUGIN_HOSTING_SPEC.md`: his second specification, recorded unedited.
+* Tests: 19 new tests (247 total, 23 suites).
+
 ## 0.9.0 — voice architecture: bend, mod wheel, smoothing
 
 Added:

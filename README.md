@@ -20,6 +20,13 @@ audio/MIDI output, with a separate instrument-plugin target.
 His stated order for the first version: wavetable, analog synth, effects rack and
 MIDI generation first; FM, granular and the advanced sampler after that.
 
+A second specification, `docs/PLUGIN_HOSTING_SPEC.md`, asks for plugin hosting
+(VST3, AU, CLAP), live MIDI keyboards, a mixer and audio engine, recording and
+full project persistence. The parts that do not need hardware are here as models
+and tests: the MIDI input normaliser and the mixer routing graph. The host, the
+audio device, the GUI and recording are not started and cannot be tested in this
+environment.
+
 What exists so far is the music engine plus a first voice: a subtractive synth
 (`engine/instrument`) and a one-sample player (`engine/sampler`). Everything
 above them is not built. The studio UI, the standalone application and the VST3,
@@ -47,6 +54,8 @@ AU and CLAP targets need macOS with Xcode and are not started.
 | Modulation (LFOs, step and random sources, macros, routing, CC output, rate sync) | First slice implemented, tested; melody density, bass density and arp gate are modulated, the rest is CC only |
 | Tempo map (tempo changes at bars, sample-exact placement) | Implemented, tested |
 | Built-in instrument (polyphonic synth, ADSR, filter, pitch bend, mod wheel, parameter smoothing, offline WAV render) | Implemented, tested, allocation-free render loop |
+| Live MIDI input normaliser (note on/off, velocity, sustain, bend, mod, aftertouch, CC, stuck-note protection) | Implemented, tested; no device layer behind it yet |
+| Mixer and routing model (channels, buses, master, inserts, sends, mute, solo, cycle checks) | Implemented, tested; nothing renders through it yet |
 | Sampler (mono sample, root note, interval playback, loop, ADSR, WAV read) | Implemented, tested, allocation-free render loop |
 | Standalone Studio (iPlug2) | Not started — needs macOS + Xcode |
 | VST3 / AU / CLAP | Not started — needs macOS + Xcode |
@@ -68,7 +77,7 @@ AU and CLAP targets need macOS with Xcode and are not started.
 * Not a finished product: `docs/KNOWN_ISSUES.md` lists every known gap, including
   the parts of each engine that are deliberately unfinished.
 
-228 automated tests across 21 suites, 0 failures. Clean under
+247 automated tests across 23 suites, 0 failures. Clean under
 AddressSanitizer + UndefinedBehaviorSanitizer with leak detection. See
 `docs/QA.md` for the test inventory and `docs/KNOWN_ISSUES.md` for what is
 deliberately unfinished.
@@ -78,7 +87,7 @@ deliberately unfinished.
 ```sh
 cmake -S . -B build
 cmake --build build -j
-cd build && ctest          # 21 suites
+cd build && ctest          # 23 suites
 ./genesis_demo --seed 20261210 --key C --scale natural_minor --bpm 124 --bars 8 --out /tmp/out
 ```
 
@@ -110,6 +119,8 @@ engine/melody/        melody generator
 engine/harmony/       harmony generator
 engine/instrument/    built-in synth and offline WAV render
 engine/sampler/       one-sample player with interval playback and looping
+engine/midi_input/    live MIDI normaliser with stuck-note protection
+engine/mixer/         mixer channels, buses, inserts, sends and routing checks
 engine/project/       JSON, project file, generation orchestration
 apps/demo/            command line driver (no UI)
 tests/                unit, midi, integration, golden files

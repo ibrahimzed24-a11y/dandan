@@ -1,0 +1,86 @@
+// The mixer and its routing graph.
+//
+// Channels, insert chains, sends, buses and a master. Nothing here touches audio:
+// this is the model the audio engine will read, kept separate so the routing can
+// be reasoned about and tested without an audio device. The rules that matter:
+// a routing graph cannot contain a cycle, a channel cannot point at a bus that
+// does not exist, and solo is resolved over the whole graph rather than per
+// channel.
+#pragma once
+
+#include <string>
+#include <vector>
+
+namespace genesis::mixer {
+
+enum class ChannelKind { Instrument = 0, Audio, Bus };
+std::string kind_name(ChannelKind kind);
+
+// An insert slot. `plugin` is an identifier the plugin layer resolves; the mixer
+// does not know what a plugin is beyond its id.
+struct Insert {
+    std::string plugin;
+    bool bypassed = false;
+    double wet = 1.0;   // 0 dry .. 1 fully processed
+};
+
+struct Send {
+    int destination = -1;
+    double level = 0.0;      // linear, 0..2
+    bool pre_fader = false;
+};
+
+struct Channel {
+    std::string name;
+    ChannelKind kind = ChannelKind::Instrument;
+    double volume_db = 0.0;
+    double pan = 0.0;        // -1 hard left .. +1 hard right
+    bool mute = false;
+    bool solo = false;
+    std::vector<Insert> inserts;
+    std::vector<Send> sends;
+    int output = kMaster;    // a channel index, or kMaster
+    static constexpr int kMaster = -1;
+};
+
+// Equal-power pan law, so a centred channel is 3 dB down on each side rather than
+// 6 dB down in total.
+struct Gain {
+    double left = 0.0;
+    double right = 0.0;
+    bool audible = false;
+};
+
+class Mixer {
+public:
+    static constexpr int kMaxChannels = 32;
+    static constexpr int kMaxDepth = 8;
+
+    int add_channel(Channel channel);      // returns the index, or -1 when full
+    int channel_count() const noexcept { return static_cast<int>(channels_.size()); }
+    const Channel& channel(int index) const;
+    Channel* mutable_channel(int index);
+    const std::vector<Channel>& channels() const noexcept { return channels_; }
+
+    // Checks the graph: no cycles, no dangling destinations, send levels in range.
+    bool validate(std::string* error) const;
+
+    // Gain at the channel's own output, before its output bus. Mute, solo, fader
+    // and pan only; the routing gain is applied by gain_at_output.
+    Gain channel_gain(int index) const;
+
+    // Gain at the master for this channel, including every bus it passes through.
+    Gain output_gain(int index) const;
+
+    // Sends are independent of the channel's own path.
+    double send_gain(int index, int send_index) const;
+
+    bool any_solo() const noexcept;
+    bool is_audible(int index) const;
+
+private:
+    bool feeds(int from, int to) const noexcept;   // follows the output chain
+    std::vector<Channel> channels_;
+};
+
+}  // namespace genesis::mixer

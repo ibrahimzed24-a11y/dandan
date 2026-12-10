@@ -42,6 +42,8 @@ add_library(genesis_core STATIC
     engine/modulation/src/modulation.cpp
     engine/instrument/src/synth.cpp
     engine/sampler/src/sampler.cpp
+    engine/midi_input/src/normalizer.cpp
+    engine/mixer/src/mixer.cpp
     engine/project/src/json.cpp
     engine/project/src/project.cpp
 )
@@ -61,6 +63,8 @@ target_include_directories(genesis_core PUBLIC
     engine/modulation/include
     engine/instrument/include
     engine/sampler/include
+    engine/midi_input/include
+    engine/mixer/include
     engine/project/include
 )
 
@@ -105,6 +109,6 @@ target_link_libraries(genesis_make_golden PRIVATE genesis_core)
 
 enable_testing()
 add_test(NAME all COMMAND genesis_tests)
-foreach(suite rng theory pattern json project sequence scheduler writer rt tempo_map generators rhythm arpeggiator bassline engines intelligence evolution modulation instrument sampler milestone)
+foreach(suite rng theory pattern json project sequence scheduler writer rt tempo_map generators rhythm arpeggiator bassline engines intelligence evolution modulation instrument sampler midi_input mixer milestone)
     add_test(NAME ${suite} COMMAND genesis_tests ${suite})
 endforeach()

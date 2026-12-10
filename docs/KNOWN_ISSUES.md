@@ -226,3 +226,19 @@ as working elsewhere in the repository.
 33. **Smoothing is one-pole and only on bend, mod wheel and cutoff.** Gain,
     resonance, envelope times and waveform changes still step.
 34. **No aftertouch, no per-note expression.** Velocity is per note-on only.
+
+## Live MIDI input and the mixer
+
+35. **No device layer.** `engine/midi_input` normalises messages, but nothing in
+    this build enumerates MIDI devices or reads from one; the native side has to
+    feed `RawMessage`s. Nothing has been tried with a physical keyboard.
+36. **Poly aftertouch is counted, not carried.** The engine's event model has no
+    per-note aftertouch event, so per-note pressure only updates the last-value
+    readout. Channel pressure is the same: a value, not an event.
+37. **The mixer is a model, not an engine.** Nothing sums audio through it: there
+    is no render path, no metering, no automation, no latency compensation for
+    plugin chains, and inserts only store a plugin id, bypass and wet value.
+38. **Sends are not summed anywhere.** `send_gain` computes what a send would
+    contribute; nothing accumulates it into a bus.
+39. **No plugin descriptors yet.** The insert slot carries a string identifier
+    because the plugin layer that resolves it does not exist.

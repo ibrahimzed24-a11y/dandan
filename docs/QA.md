@@ -4,11 +4,11 @@
 
 ```sh
 cmake --build build -j && cd build && ctest --output-on-failure
-./build/genesis_tests              # all 228 tests
+./build/genesis_tests              # all 247 tests
 ./build/genesis_tests scheduler    # one suite
 ```
 
-## Test inventory (228 tests, 21 suites, 0 failures)
+## Test inventory (247 tests, 23 suites, 0 failures)
 
 | Suite | Tests | Covers |
 | --- | --- | --- |
@@ -32,6 +32,8 @@ cmake --build build -j && cd build && ctest --output-on-failure
 | `modulation` | 16 | Sine shape at quarter points, bar-synced rate repeating on the bar, square producing only two levels and saw rising within a cycle, sample-and-hold deterministic per seed and holding inside a cycle, step sequences holding and wrapping and smoothing, a macro with a mapped output range, the automation track carrying valid CC values that never repeat and never go backwards, automation only added to a sequence when a CC route exists, eight invalid settings refused, and modulation being a function of the tick rather than of call order |
 | `instrument` | 15 | A4 rendered and measured back at 440 Hz (±1 Hz) through the sine, saw, square and triangle oscillators; output finite and bounded for every waveform at extreme envelope settings; the step across a note boundary stays under a click threshold while the body of the note is louder; the tail decays to exact zeros with no subnormal floats; zero heap allocations inside the render loop across a full sequence; polyphony capped with oldest-voice stealing and no queued notes, note-off for an unknown note ignored, `all_notes_off` silent; envelope rising over attack and falling over release measured on the rendered samples; WAV header fields read back from disk (channels, rate, bit depth, frame count, data size); ten invalid settings refused; pitch bend retuning the note to 493.88 Hz for two semitones and clamping at the configured range; the mod wheel adding measurable vibrato and opening the filter; a cutoff jump not stepping the output; every released note gone after bend and mod wheel changes mid-note; and the filter measured to be a low-pass, which it was not until this test existed; and a quarter-duty pulse measuring 220 Hz with no DC offset after the blocker, changing shape with the duty cycle, and refusing a duty outside 0.05 to 0.95 |
 | `sampler` | 10 | Equal-temperament playback rates for unison, octave up, octave down and a semitone, plus a 24 kHz recording played in a 48 kHz engine measured back at 440 Hz; a played note at the root measured at 440 Hz and an octave up at 880 Hz; a one-shot stopping at the end of the recording while the note is still held; a looped 0.25 s sample held for two seconds still at 440 Hz with no step at the loop wrap; attack rising, sustain holding and release falling to exact silence; zero heap allocations in the render loop; polyphony capped at the configured voice count with released voices stolen first; a WAV written by the engine read back sample-identical within 16-bit quantisation; a four-note sequence rendering with 4 note-ons, 4 note-offs, finite output and no subnormals; invalid samples and seven invalid settings refused |
+| `midi_input` | 9 | A note-on and note-off pair up with nothing left held; a note-on with velocity zero is a note-off; retriggering a held note releases the old one first; the sustain pedal holds a released key and lifting it releases the note; a device disappearing flushes every held note and flushing twice is harmless; a channel filter ignores other channels; bend, mod wheel and aftertouch are kept as values with bend converted to semitones; a full held table drops the new note instead of forgetting an old one; a short output buffer is never overrun |
+| `mixer` | 10 | Equal-power pan law at centre, in decibels on the fader and hard left and right; mute on a channel and on a bus that feeds it; solo keeping the soloed channel's path through its bus open while silencing neighbours; bus gain multiplying into the master; pre- and post-fader sends including a muted channel sending nothing; routing cycles, a channel routed to itself, dangling destinations and a send that feeds back all refused; out-of-range volume, pan, send level and insert wet refused; a full board refusing another channel; insert order, bypass and wet kept per slot |
 | `milestone` | 5 | The acceptance path: seed → patterns → events → `.mid` → parse back → identical bytes; save/reload/regenerate; seed and key sensitivity |
 
 ## Acceptance criteria from the blueprint (section 5) and where they stand
@@ -48,7 +50,9 @@ cmake --build build -j && cd build && ctest --output-on-failure
 | Real-time safety | Tested: zero allocations in `process()`; bounded active-note table; zero allocations in the instrument render loop |
 | Audio output | Tested by measurement: fundamental frequency of a known note, no click at note boundaries, exact silence in the tail, no denormals, finite bounded output, allocation-free render. Not heard by ear. |
 | Sample playback | Tested by measurement: interval maths, pitch read back from the rendered samples, loop wrap, one-shot end, envelope, allocation-free render. One sample at a time per voice, no multisampling, no key zones. |
-| Host synchronisation, plugin automation, UI | Not applicable yet — those layers do not exist |
+| Live MIDI input | Tested by feeding raw message sequences: pairing, velocity zero, retrigger, sustain, device loss, channel filter, bend and wheel values. No OS MIDI device layer exists here, so no hardware has been touched. |
+| Mixer routing | Tested on the graph: gain, pan, mute, solo, buses, sends, cycles. No audio is rendered through the mixer yet. |
+| Host synchronisation, plugin automation, plugin hosting, UI | Not applicable yet — those layers do not exist |
 
 ## Extra verification beyond the C++ tests
 
