@@ -268,3 +268,109 @@ TEST(evolution, a_repeated_section_is_left_untouched) {
     CHECK_EQ(result.section_notes.size(), static_cast<std::size_t>(2));
     CHECK_EQ(result.section_notes[0], result.section_notes[1]);
 }
+
+// ---- phrase-level operations: the shape of the phrase, not one note ----
+
+namespace {
+
+// An ascending figure in A natural minor: A3 C4 E4 A4, one per beat.
+pattern::Pattern ascending_figure() {
+    pattern::Pattern pattern;
+    pattern.name = "Figure";
+    pattern.bars = 1;
+    const int pitches[4] = {57, 60, 64, 69};
+    for (int i = 0; i < 4; ++i) {
+        pattern::Note note;
+        note.start = static_cast<Tick>(i) * 960;
+        note.duration = 900;
+        note.pitch = pitches[i];
+        note.velocity = 96;
+        note.channel = 1;
+        pattern.add(note);
+    }
+    return pattern;
+}
+
+}  // namespace
+
+TEST(evolution, transposing_a_phrase_moves_every_unlocked_note_by_scale_degrees) {
+    pattern::Pattern pattern = ascending_figure();
+    const Key key = a_minor();
+    const int moved = evolution::transpose_phrase(pattern, key, 2);
+    CHECK_EQ(moved, 4);
+    // Two scale degrees up from A3 is C4, and the figure keeps its shape.
+    const std::vector<int> expected = {60, 64, 67, 72};
+    for (std::size_t i = 0; i < pattern.notes.size() && i < expected.size(); ++i) {
+        CHECK_EQ(pattern.notes[i].pitch, expected[i]);
+        CHECK(key.contains(pattern.notes[i].pitch));
+    }
+    // Timing and velocity are untouched: this moves the phrase, it does not re-perform it.
+    CHECK_EQ(pattern.notes[0].start, Tick{0});
+    CHECK_EQ(pattern.notes[0].velocity, 96);
+    // Zero degrees is a no-op, and so is a phrase of locked notes.
+    pattern::Pattern again = ascending_figure();
+    CHECK_EQ(evolution::transpose_phrase(again, key, 0), 0);
+    for (auto& note : again.notes) note.locked = true;
+    CHECK_EQ(evolution::transpose_phrase(again, key, 5), 0);
+    CHECK_EQ(again.notes[0].pitch, 57);
+}
+
+TEST(evolution, inverting_a_phrase_turns_a_rising_figure_into_a_falling_one) {
+    pattern::Pattern pattern = ascending_figure();
+    const Key key = a_minor();
+    const int moved = evolution::invert_phrase(pattern, key);
+    CHECK(moved > 0);
+    // The axis is the first note, so it does not move and everything else mirrors.
+    CHECK_EQ(pattern.notes[0].pitch, 57);
+    CHECK(pattern.notes[1].pitch < pattern.notes[0].pitch);
+    CHECK(pattern.notes[2].pitch < pattern.notes[1].pitch);
+    CHECK(pattern.notes[3].pitch < pattern.notes[2].pitch);
+    for (const auto& note : pattern.notes) {
+        CHECK(key.contains(note.pitch));
+    }
+    // A locked note stays where it was.
+    pattern::Pattern locked = ascending_figure();
+    locked.notes[2].locked = true;
+    evolution::invert_phrase(locked, key);
+    CHECK_EQ(locked.notes[2].pitch, 64);
+}
+
+TEST(evolution, a_section_can_transpose_the_phrase_it_starts_from) {
+    const pattern::Pattern seed = four_bar_melody();
+    const Key key = a_minor();
+    evolution::Settings plain;
+    plain.enabled = true;
+    plain.sections = evolution::default_sections();
+    evolution::Settings transposed = plain;
+    transposed.sections[1].transpose_degrees = 2;   // the second section moves up a third
+
+    Rng plain_rng(2024);
+    Rng transposed_rng(2024);
+    const evolution::EvolutionResult a = evolution::evolve(seed, key, plain, plain_rng);
+    const evolution::EvolutionResult b = evolution::evolve(seed, key, transposed, transposed_rng);
+    CHECK_EQ(a.pattern.notes.size(), b.pattern.notes.size());
+    CHECK_EQ(a.section_starts.size(), b.section_starts.size());
+    // The first section is untouched; the second is higher on average.
+    const Tick second_start = a.section_starts.size() > 1 ? a.section_starts[1] : 0;
+    double plain_mean = 0.0;
+    double transposed_mean = 0.0;
+    int count = 0;
+    for (std::size_t i = 0; i < a.pattern.notes.size() && i < b.pattern.notes.size(); ++i) {
+        if (a.pattern.notes[i].start < second_start) continue;
+        plain_mean += a.pattern.notes[i].pitch;
+        transposed_mean += b.pattern.notes[i].pitch;
+        ++count;
+    }
+    CHECK(count > 0);
+    CHECK(transposed_mean / count > plain_mean / count);
+    // And a section that asks for nothing leaves the evolution exactly as it was.
+    evolution::Settings explicit_none = plain;
+    explicit_none.sections[1].transpose_degrees = 0;
+    explicit_none.sections[1].invert = false;
+    Rng none_rng(2024);
+    const evolution::EvolutionResult c = evolution::evolve(seed, key, explicit_none, none_rng);
+    CHECK_EQ(c.pattern.notes.size(), a.pattern.notes.size());
+    for (std::size_t i = 0; i < a.pattern.notes.size() && i < c.pattern.notes.size(); ++i) {
+        CHECK_EQ(a.pattern.notes[i].pitch, c.pattern.notes[i].pitch);
+    }
+}

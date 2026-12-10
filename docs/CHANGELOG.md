@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.19.34 — Phrase-level mutation in the evolution engine
+
+Mutation was note-local: a step could move one note's pitch, timing or velocity, and nothing
+could change the shape of a phrase. Two operations do now. `transpose_phrase` moves every
+unlocked note by a number of scale degrees, so the phrase stays in the key instead of being
+shifted by fixed semitones; `invert_phrase` mirrors the contour around the first unlocked
+note, so a rising figure becomes a falling one and the axis note stays put. Both leave locked
+notes exactly as they were and return how many notes they moved. A `Section` can ask for
+either when it starts (`transpose_degrees`, `invert`), which is the first structural control
+beyond rate and length.
+
+Measured: an ascending A minor figure A3 C4 E4 A4 transposed by two degrees becomes C4 E4 G4
+C5 with every note still in the key, timing and velocity untouched; inverted, the same figure
+falls at every step and the first note stays at 57. A four-section evolution whose second
+section transposes by two degrees has a higher mean pitch after that point, and a section
+that asks for nothing produces exactly the same evolution as before.
+
+3 new tests (502 total, 43 suites).
+
 ## 0.19.33 — A tempo ramp can be authored, saved and exported from the render app
 
 `genesis_render` takes `--tempo-ramp A:B`, which writes a two-point tempo map into the

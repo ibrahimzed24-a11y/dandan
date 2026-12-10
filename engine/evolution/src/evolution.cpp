@@ -50,6 +50,9 @@ bool Settings::validate(std::string* error) const {
         if (section.mutation < 0.0 || section.mutation > 1.0) return fail("section mutation must be in [0,1]");
         if (section.removal < 0.0 || section.removal > 1.0) return fail("section removal must be in [0,1]");
         if (section.addition < 0.0 || section.addition > 1.0) return fail("section addition must be in [0,1]");
+        if (section.transpose_degrees < -24 || section.transpose_degrees > 24) {
+            return fail("section transpose_degrees must be -24..24");
+        }
     }
     return true;
 }
@@ -199,6 +202,69 @@ StepResult mutate(pattern::Pattern& pattern, const theory::Key& key, const Setti
     return result;
 }
 
+int transpose_phrase(pattern::Pattern& pattern, const theory::Key& key, int degrees, bool respect_locks) {
+    if (degrees == 0) {
+        return 0;
+    }
+    int moved = 0;
+    for (auto& note : pattern.notes) {
+        if (respect_locks && note.locked) {
+            continue;
+        }
+        // Work in scale degrees from the note itself, so a phrase in the key stays in
+        // the key after the move instead of being shifted by a fixed number of semitones.
+        int degree = 0;
+        int pitch = note.pitch;
+        // Find the degree of the current pitch by walking the scale around it.
+        const int tonic = key.tonic_midi(4);
+        int best = 0;
+        int best_distance = 1000;
+        for (int d = -48; d <= 48; ++d) {
+            const int candidate = theory::pitch_at_degree(key.scale, tonic, d);
+            const int distance = std::abs(candidate - note.pitch);
+            if (distance < best_distance) {
+                best_distance = distance;
+                best = d;
+            }
+        }
+        degree = best;
+        pitch = theory::pitch_at_degree(key.scale, tonic, degree + degrees);
+        pitch = std::clamp(pitch, 0, 127);
+        if (pitch != note.pitch) {
+            note.pitch = pitch;
+            ++moved;
+        }
+    }
+    return moved;
+}
+
+int invert_phrase(pattern::Pattern& pattern, const theory::Key& key, bool respect_locks) {
+    int axis = -1;
+    for (const auto& note : pattern.notes) {
+        if (respect_locks && note.locked) {
+            continue;
+        }
+        axis = note.pitch;
+        break;
+    }
+    if (axis < 0) {
+        return 0;
+    }
+    int moved = 0;
+    for (auto& note : pattern.notes) {
+        if (respect_locks && note.locked) {
+            continue;
+        }
+        const int mirrored = std::clamp(2 * axis - note.pitch, 0, 127);
+        const int snapped = key.snap(mirrored);
+        if (snapped != note.pitch) {
+            note.pitch = snapped;
+            ++moved;
+        }
+    }
+    return moved;
+}
+
 Comparison compare(const pattern::Pattern& a, const pattern::Pattern& b) {
     Comparison result;
     if (a.notes.empty() && b.notes.empty()) {
@@ -275,6 +341,12 @@ EvolutionResult evolve(const pattern::Pattern& seed, const theory::Key& key, con
 
         if (index > 0 && !section.repeat_previous) {
             current.bars = std::max(1, section.bars);
+            if (section.transpose_degrees != 0) {
+                transpose_phrase(current, key, section.transpose_degrees, settings.respect_locks);
+            }
+            if (section.invert) {
+                invert_phrase(current, key, settings.respect_locks);
+            }
             for (int step = 0; step < settings.steps_per_section; ++step) {
                 const StepResult step_result = mutate(current, key, settings, section, section_rng);
                 result.steps.push_back(step_result);

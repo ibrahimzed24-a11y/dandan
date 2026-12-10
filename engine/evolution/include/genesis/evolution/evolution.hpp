@@ -33,6 +33,12 @@ struct Section {
     double velocity_drift = 0.0;  // added to the generator's velocity each step
     int seed_offset = 0;          // separates this section's stream from the others
     bool repeat_previous = false; // keep the previous section's notes unchanged
+
+    // Phrase-level operations, applied to the unlocked notes once when the section
+    // starts. Note-local mutation changes one note; these change the shape of the whole
+    // phrase, which is what a motif transposed up a third or turned upside down is.
+    int transpose_degrees = 0;    // scale degrees the phrase moves, 0 = no transposition
+    bool invert = false;          // mirror the contour around the first unlocked note
 };
 
 struct Settings {
@@ -72,6 +78,16 @@ struct Comparison {
 };
 
 Comparison compare(const pattern::Pattern& a, const pattern::Pattern& b);
+
+// Phrase-level operations. Both leave locked notes exactly as they were and keep every
+// note in the key, and both return how many notes they moved. `transpose_phrase` moves
+// the whole phrase by `degrees` scale degrees, clamped to the MIDI range.
+int transpose_phrase(pattern::Pattern& pattern, const theory::Key& key, int degrees,
+                     bool respect_locks = true);
+
+// Mirrors the contour around the first unlocked note: every interval flips sign, so a
+// rising figure becomes a falling one. The axis note itself does not move.
+int invert_phrase(pattern::Pattern& pattern, const theory::Key& key, bool respect_locks = true);
 
 struct EvolutionResult {
     pattern::Pattern pattern;               // the whole timeline

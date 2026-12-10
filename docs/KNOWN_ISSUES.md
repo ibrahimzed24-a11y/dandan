@@ -60,10 +60,12 @@ as working elsewhere in the repository.
 
 ## Evolution engine
 
-24. **Mutation is note-local.** Each step changes a pitch, a timing or a velocity,
-    one note at a time. There is no phrase-level mutation (transposing a motif,
-    inverting a contour, changing a chord's quality) and no awareness of what the
-    other engines are doing, so an evolved melody can drift away from the
+24. **Mutation was note-local; two phrase-level operations now exist, and the layer
+    is still not consulted.** Each step changes a pitch, a timing or a velocity, one
+    note at a time; on top of that a section can transpose the phrase by scale degrees
+    or invert its contour once when it starts. What is still missing: changing a
+    chord's quality, inverting around anything but the first note, and any awareness of
+    what the other engines are doing, so an evolved melody can still drift away from the
     progression it started on. The Musical Intelligence Layer can be run after
     evolution to pull it back, but that is a separate pass, not a constraint.
 25. **Locked notes are preserved exactly, not contextually.** A locked note keeps
