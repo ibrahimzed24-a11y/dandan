@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.19.21 — The render path: a groove is now the new voice
+
+Added `voice::render_sequence`, an offline render of a MIDI sequence through the voice
+pool, shaped like the instrument's own render so a caller can swap one for the other.
+
+Switched `genesis_render`: the tonal parts are played by the voice pool by default,
+with a preset per part - `--bass-preset` (acid_bass), `--arp-preset` (pluck) and
+`--voice` (warm_pad) for melody and harmony. `--old-instrument` keeps the previous
+synth reachable. The tonal stem is now the sum of the tonal parts as they were played,
+so a stem is the tonal half of the mix rather than a separate one-preset render. The
+pitch calibration renders its solo A4 through the same voice.
+
+Measured on the 8-bar groove: A4 measures back at 440.00 Hz (was 436.21 Hz when the
+calibration still ran the unison and drift of the pad), master peak -1.0 dBFS with no
+clipped samples, 407 notes, 8 voices at the peak, and the tonal stem is a different
+sound - brightness 1086 Hz against the old instrument's 656 Hz, and the two WAVs have
+different bytes.
+
+6 new tests (452 total, 41 suites).
+
 ## 0.19.20 — Voice presets, and the voice in a project file
 
 Added:

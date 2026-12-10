@@ -441,11 +441,11 @@ as working elsewhere in the repository.
     run reproduces. It is enough to stop unison sounding like one voice copied, and
     it is not a model of component tolerance or temperature.
 
-78. **Two voices exist and they are not the same voice.** `engine/voice` now plays a
-    note with the new oscillators, filter, envelopes and matrix; `engine/instrument`
-    still plays with its own single oscillator, its own ADSR and its own filter, and
-    that is what every generator still renders through. The new voice is not the
-    built-in instrument yet, so a rendered groove does not use it.
+78. **The drums are still the old instrument.** `genesis_render` plays the tonal
+    parts through the voice pool, but the drum part is rendered by `engine/instrument`
+    with its noise oscillator, and a kit of WAVs where one is given. The old instrument
+    is also still the fallback behind `--old-instrument`, and the new voice does not
+    yet replace it inside the engine - a caller has to ask for the voice.
 79. **The modulation matrix is arithmetic, not a running voice.** The oscillator
     stack can be swept, detuned and layered, but nothing filters it after the fact
     and nothing modulates its parameters per sample. `engine/dsp` has biquads and
@@ -469,3 +469,10 @@ as working elsewhere in the repository.
     saved to a file, listed from disk or shared, and there is no user preset folder.
     There is also no glide or portamento between notes and no aftertouch; the only
     per-voice random value is the one drawn at note-on.
+
+83. **The per-part presets are a mapping in the renderer, not a project field.** A
+    project file holds one voice; the renderer picks bass, arp, melody and harmony
+    presets from `--bass-preset`, `--arp-preset` and `--voice`. So a project cannot
+    yet say "this bass is acid_bass and this arp is pluck" - that lives in the command
+    line that rendered it. Saving a voice per part is the next thing the project
+    format needs.

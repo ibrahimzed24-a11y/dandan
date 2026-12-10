@@ -12,6 +12,9 @@
 #include "genesis/drums/kit.hpp"
 #include "genesis/groove/groove.hpp"
 #include "genesis/instrument/synth.hpp"
+#include "genesis/oscillator/wavetable.hpp"
+#include "genesis/voice/preset.hpp"
+#include "genesis/voice/render.hpp"
 #include "genesis/midi/writer.hpp"
 #include "genesis/project/project.hpp"
 #include "genesis/theory/pitch.hpp"
@@ -41,6 +44,12 @@ struct Options {
     bool groove = false;             // render the full groove generator instead of the project
     std::string kit_dir;             // play the drums from a kit of WAVs in this directory
     std::string bass_type = "Rolling Bass";
+    // Which sound the tonal parts are played with. The new voice is the default; the
+    // old instrument is still reachable while the switch is being proved.
+    std::string voice_preset = "warm_pad";
+    std::string bass_preset = "acid_bass";
+    std::string arp_preset = "pluck";
+    bool old_instrument = false;
 };
 
 void usage() {
@@ -55,7 +64,12 @@ void usage() {
         "  --groove      render the full groove generator (drums, bass, arp) instead\n"
         "  --bass TYPE   bassline type for --groove (default 'Rolling Bass')\n"
         "  --kit DIR     play the drums from a kit: DIR must hold one WAV per instrument,\n"
-        "                named Kick.wav, Snare.wav, Clap.wav, Closed Hat.wav and so on\n");
+        "                named Kick.wav, Snare.wav, Clap.wav, Closed Hat.wav and so on\n"
+        "  --voice NAME  play the tonal parts with a voice preset (init, warm_pad,\n"
+        "                glass_bell, acid_bass, pluck, drone; default warm_pad)\n"
+        "  --bass-preset NAME  voice preset for the bass part (default acid_bass)\n"
+        "  --arp-preset NAME   voice preset for the arp part (default pluck)\n"
+        "  --old-instrument  play the tonal parts with the old synth instead of the voice\n");
 }
 
 double rms_of(const genesis::instrument::RenderResult& render) {
@@ -166,6 +180,14 @@ int main(int argc, char** argv) {
             options.groove = true;
         } else if (flag == "--kit") {
             options.kit_dir = next("--kit");
+        } else if (flag == "--voice") {
+            options.voice_preset = next("--voice");
+        } else if (flag == "--bass-preset") {
+            options.bass_preset = next("--bass-preset");
+        } else if (flag == "--arp-preset") {
+            options.arp_preset = next("--arp-preset");
+        } else if (flag == "--old-instrument") {
+            options.old_instrument = true;
         } else if (flag == "--bass") {
             options.bass_type = next("--bass");
         } else {
@@ -318,7 +340,84 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    const auto tonal_render = genesis::instrument::render_sequence(filter_channels(sequence, false), tonal, 1.0);
+    // The voice the tonal parts are played with.
+    genesis::voice::VoicePreset chosen_preset;
+    if (!genesis::voice::find_preset(options.voice_preset, &chosen_preset)) {
+        std::fprintf(stderr, "unknown voice preset '%s'; try one of init, warm_pad, glass_bell, acid_bass, pluck, drone\n",
+                     options.voice_preset.c_str());
+        return 1;
+    }
+    genesis::voice::PolySettings voice_settings = chosen_preset.settings;
+    voice_settings.voice.stack.sample_rate = 48000.0;
+    if (!voice_settings.validate(&error)) {
+        std::fprintf(stderr, "voice settings invalid: %s\n", error.c_str());
+        return 1;
+    }
+    const genesis::oscillator::Wavetable voice_table = genesis::oscillator::Wavetable::preset(voice_settings.table);
+
+    // A part can have its own preset: a bass wants a different sound from an
+    // arpeggio, and one preset for every tonal part makes a groove sound like a pad
+    // playing everything. Anything not named here uses the default preset above.
+    struct PartVoice {
+        std::string part;
+        std::string preset;
+        genesis::voice::PolySettings settings;
+        genesis::oscillator::Wavetable table;
+    };
+    std::vector<PartVoice> part_voices;
+    for (const auto& mapping : std::vector<std::pair<std::string, std::string>>{
+             {"Bass", options.bass_preset}, {"Arp", options.arp_preset}, {"Melody", options.voice_preset},
+             {"Harmony", options.voice_preset}}) {
+        genesis::voice::VoicePreset part_preset;
+        if (!genesis::voice::find_preset(mapping.second, &part_preset)) {
+            std::fprintf(stderr, "unknown voice preset '%s' for part %s\n", mapping.second.c_str(),
+                         mapping.first.c_str());
+            return 1;
+        }
+        PartVoice entry;
+        entry.part = mapping.first;
+        entry.preset = mapping.second;
+        entry.settings = part_preset.settings;
+        entry.settings.voice.stack.sample_rate = 48000.0;
+        if (!entry.settings.validate(&error)) {
+            std::fprintf(stderr, "voice settings invalid for part %s: %s\n", mapping.first.c_str(), error.c_str());
+            return 1;
+        }
+        entry.table = genesis::oscillator::Wavetable::preset(entry.settings.table);
+        part_voices.push_back(std::move(entry));
+    }
+    const auto settings_for_part = [&](const std::string& name) -> const PartVoice& {
+        for (const auto& entry : part_voices) {
+            if (entry.part == name) return entry;
+        }
+        return part_voices.back();   // Melody/Harmony carry the default preset
+    };
+
+    // One entry point for a tonal part, so the whole render switches together and the
+    // old instrument stays reachable behind --old-instrument.
+    auto render_tonal_part = [&](const genesis::midi::MidiSequence& part, double tail, const std::string& part_name) {
+        if (options.old_instrument) return genesis::instrument::render_sequence(part, tonal, tail);
+        const PartVoice& chosen = settings_for_part(part_name);
+        const genesis::voice::VoiceRender rendered =
+            genesis::voice::render_sequence(part, chosen.settings, &chosen.table, tail);
+        genesis::instrument::RenderResult result;
+        result.frames = rendered.frames;
+        result.sample_rate = rendered.sample_rate;
+        result.left = rendered.left;
+        result.right = rendered.right;
+        result.peak = rendered.peak;
+        result.all_finite = rendered.all_finite;
+        result.note_ons = rendered.note_ons;
+        result.note_offs = rendered.note_offs;
+        result.peak_voices = rendered.peak_voices;
+        return result;
+    };
+
+    std::printf("voice: %s preset (%s table, %d voices), %s\n", chosen_preset.name.c_str(),
+                voice_settings.table.c_str(), voice_settings.max_voices,
+                options.old_instrument ? "but the old instrument is playing the tonal parts" : "playing the tonal parts");
+
+    const auto tonal_render = render_tonal_part(filter_channels(sequence, false), 1.0, "Melody");
     const auto drum_render = genesis::instrument::render_sequence(filter_channels(sequence, true), drums, 1.0);
     if (!tonal_render.all_finite || !drum_render.all_finite) {
         std::fprintf(stderr, "render produced non-finite samples\n");
@@ -358,7 +457,8 @@ int main(int argc, char** argv) {
                 percussion = true;
             }
         }
-        const auto rendered = genesis::instrument::render_sequence(single, percussion ? drums : tonal, 1.0);
+        const auto rendered = percussion ? genesis::instrument::render_sequence(single, drums, 1.0)
+                                         : render_tonal_part(single, 1.0, track.name);
         if (!rendered.all_finite) {
             std::fprintf(stderr, "part '%s' produced non-finite samples\n", track.name.c_str());
             return 1;
@@ -746,7 +846,39 @@ int main(int argc, char** argv) {
     compile.ppq = solo.ppq;
     compile.track = 0;
     solo_sequence.tracks.push_back(genesis::midi::compile_pattern(solo, compile));
-    const auto solo_render = genesis::instrument::render_sequence(solo_sequence, calibration, 0.1);
+    genesis::voice::PolySettings calibration_voice = voice_settings;
+    calibration_voice.table = "sine";
+    calibration_voice.voice.filter.cutoff_hz = 9000.0;
+    calibration_voice.voice.amp_envelope = {0.005, 0.02, 0.9, 0.05, genesis::voice::Curve::Linear};
+    calibration_voice.voice.matrix.clear();
+    // One clean oscillator: unison, detune and drift would all pull the measured
+    // frequency off the note, which is not what this measurement is about.
+    calibration_voice.voice.stack.unison = 1;
+    calibration_voice.voice.stack.unison_detune_cents = 0.0;
+    calibration_voice.voice.stack.unison_spread = 0.0;
+    calibration_voice.voice.stack.drift_cents = 0.0;
+    calibration_voice.voice.stack.analog_on = false;
+    calibration_voice.voice.stack.sub_on = false;
+    calibration_voice.voice.stack.noise_on = false;
+    calibration_voice.voice.stack.scan.depth = 0.0;
+    calibration_voice.voice.filter.resonance = 0.0;
+    calibration_voice.voice.filter.env_amount_hz = 0.0;
+    calibration_voice.voice.filter.keytrack = 0.0;
+    const genesis::oscillator::Wavetable calibration_table = genesis::oscillator::Wavetable::preset("sine");
+    const auto solo_render =
+        options.old_instrument ? genesis::instrument::render_sequence(solo_sequence, calibration, 0.1)
+                               : [&] {
+                                     const genesis::voice::VoiceRender rendered = genesis::voice::render_sequence(
+                                         solo_sequence, calibration_voice, &calibration_table, 0.1);
+                                     genesis::instrument::RenderResult result;
+                                     result.frames = rendered.frames;
+                                     result.sample_rate = rendered.sample_rate;
+                                     result.left = rendered.left;
+                                     result.right = rendered.right;
+                                     result.peak = rendered.peak;
+                                     result.all_finite = rendered.all_finite;
+                                     return result;
+                                 }();
     const double measured = genesis::instrument::measure_frequency(
         solo_render.left, solo_render.sample_rate,
         static_cast<std::size_t>(0.05 * solo_render.sample_rate),
@@ -764,7 +896,27 @@ int main(int argc, char** argv) {
     const std::string stem_prefix = options.groove ? "/genesis-groove" : "/genesis-instrument";
     const std::string tonal_path = options.out_dir + stem_prefix + "-tonal.wav";
     const std::string drum_path = options.out_dir + stem_prefix + "-drums.wav";
-    genesis::instrument::RenderResult tonal_stem = tonal_render;
+    // The tonal stem is the sum of the tonal parts as they were actually played, not
+    // a separate one-preset render: a stem has to be the tonal half of the mix, and
+    // with per-part presets those are two different sounds.
+    genesis::instrument::RenderResult tonal_stem;
+    tonal_stem.sample_rate = 48000.0;
+    for (const auto& part : parts) {
+        if (part.percussion) continue;
+        tonal_stem.frames = std::max(tonal_stem.frames, part.left.size());
+    }
+    tonal_stem.left.assign(tonal_stem.frames, 0.0f);
+    tonal_stem.right.assign(tonal_stem.frames, 0.0f);
+    for (const auto& part : parts) {
+        if (part.percussion) continue;
+        for (std::size_t i = 0; i < part.left.size(); ++i) {
+            tonal_stem.left[i] = static_cast<float>(static_cast<double>(tonal_stem.left[i]) + part.left[i]);
+            tonal_stem.right[i] = static_cast<float>(static_cast<double>(tonal_stem.right[i]) + part.right[i]);
+        }
+    }
+    for (std::size_t i = 0; i < tonal_stem.frames; ++i) {
+        tonal_stem.peak = std::max(tonal_stem.peak, std::fabs(static_cast<double>(tonal_stem.left[i])));
+    }
     genesis::instrument::RenderResult drum_stem = drum_scaled;
     for (auto* stem : {&tonal_stem, &drum_stem}) {
         const double stem_drive = stem->peak > 0.0 ? 2.4 / stem->peak : 1.0;
@@ -851,7 +1003,12 @@ int main(int argc, char** argv) {
     std::printf("GENESIS instrument render (audio made by the engine, no external renderer)\n");
     std::printf("  seed        : %llu\n", static_cast<unsigned long long>(options.seed));
     std::printf("  key         : %s, %.1f bpm, %d bars\n", project.key.name().c_str(), project.bpm, options.bars);
-    std::printf("  instrument  : saw + ADSR + state-variable low-pass, noise kit on channel 10\n");
+    if (options.old_instrument) {
+        std::printf("  instrument  : the old synth (saw + ADSR + state-variable low-pass), --old-instrument\n");
+    } else {
+        std::printf("  instrument  : the voice pool, preset %s, %s table, %d voices\n", chosen_preset.name.c_str(),
+                    voice_settings.table.c_str(), voice_settings.max_voices);
+    }
     std::printf("  parts       : tonal %.3f rms, drums %.3f rms matched %.2fx on the drum fader\n",
                 tonal_rms, drum_rms, drum_match);
     std::printf("  master      : fader %+.1f dB, limiter ceiling %.1f dB, peak %.1f dBFS, rms %.1f dBFS,\n"

@@ -65,6 +65,7 @@ add_library(genesis_core STATIC
     engine/voice/src/voice.cpp
     engine/voice/src/polyphony.cpp
     engine/voice/src/preset.cpp
+    engine/voice/src/render.cpp
     engine/project/src/json.cpp
     engine/project/src/session.cpp
     engine/project/src/effect_state.cpp
@@ -147,6 +148,6 @@ target_link_libraries(genesis_make_golden PRIVATE genesis_core)
 
 enable_testing()
 add_test(NAME all COMMAND genesis_tests)
-foreach(suite rng theory pattern json project sequence scheduler writer rt tempo_map generators rhythm arpeggiator bassline engines intelligence evolution modulation instrument sampler midi_input mixer plugins profiles session drums groove dsp oscillator voice filter mod_matrix voice_engine polyphony presets arpeggiator_steps arrangement kit ab milestone)
+foreach(suite rng theory pattern json project sequence scheduler writer rt tempo_map generators rhythm arpeggiator bassline engines intelligence evolution modulation instrument sampler midi_input mixer plugins profiles session drums groove dsp oscillator voice filter mod_matrix voice_engine polyphony presets voice_render arpeggiator_steps arrangement kit ab milestone)
     add_test(NAME ${suite} COMMAND genesis_tests ${suite})
 endforeach()
