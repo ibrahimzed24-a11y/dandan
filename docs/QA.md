@@ -4,11 +4,11 @@
 
 ```sh
 cmake --build build -j && cd build && ctest --output-on-failure
-./build/genesis_tests              # all 298 tests
+./build/genesis_tests              # all 307 tests
 ./build/genesis_tests scheduler    # one suite
 ```
 
-## Test inventory (298 tests, 28 suites, 0 failures)
+## Test inventory (307 tests, 29 suites, 0 failures)
 
 | Suite | Tests | Covers |
 | --- | --- | --- |
@@ -40,6 +40,7 @@ cmake --build build -j && cd build && ctest --output-on-failure
 | `profiles` | 6 | All eight styles present once and valid, each findable by id; no two profiles carrying the same numbers under different names; applying every profile leaving key, scale, tempo, meter, seed and bar count untouched; ambient and trance generating measurably different note counts from the same seed and project (trance more than twice as many); the same profile applied twice producing identical project bytes; an impossible profile refused with a reason and leaving the project untouched |
 | `drums` | 11 | Grid length at 16, 32 and 64 steps with a channel per instrument; four on the floor placing a kick on every beat with accented downbeats; offbeat, half-time and double-time moving the kick where they say; a Euclidean hat spreading eight pulses evenly; ghost notes quieter than the hits around them; a polyrhythm channel keeping its own step count and repeating to fill the pattern on export; mute and solo deciding what reaches the export; the same seed producing the same pattern and a new seed changing it; a fill appearing in the last bar and invalid settings refused; the exported pattern landing on the grid and compiling to paired MIDI events with nothing left held; playing that export through the scheduler allocating nothing and leaving no note held |
 | `bassline` | 18 | Every type named by the specification has a name, a preset that validates and a round trip; the types produce measurably different lines (offbeat on no beat, pulsating and psytrance rolling filling every sixteenth, sub staying below MIDI 36); downbeats landing on the chord root with every other note a chord tone or a key tone; the octave range held by every type and an inverted range refused; a rest probability thinning the line; a repeated motif keeping its rhythm while following the new chord; mutation changing a repeated phrase; swing delaying exactly the off slots; a locked slot keeping its note while the rest regenerate; the arpeggiated type walking the chord upward; determinism per seed; no two notes sharing a start; playing a generated line through the scheduler allocating nothing and leaving nothing held |
+| `groove` | 9 | A full groove generating all three layers at the same length; the layers agreeing on key, chord tones and grid; the same seed reproducing the groove exactly and a new seed changing the bass; each layer getting its own seed stream; a locked drum layer surviving regeneration untouched while the bass changes; mutating one layer leaving the other two byte-identical and staying reproducible from the groove, the layer and the offset; a full groove exporting to one valid MIDI file that parses back with the same note count; playing a full groove with zero allocations and nothing left held; impossible requests refused before generation |
 | `milestone` | 5 | The acceptance path: seed → patterns → events → `.mid` → parse back → identical bytes; save/reload/regenerate; seed and key sensitivity |
 
 ## Acceptance criteria from the blueprint (section 5) and where they stand

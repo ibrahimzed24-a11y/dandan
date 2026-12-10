@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.16.0 — the full groove generator
+
+Added:
+
+* `engine/groove`: drums, bass and arpeggio generated together over one key, one
+  meter, one grid, one swing setting and one chord progression. The progression is
+  generated first, because the other two are written against it.
+* Each layer gets its own seed stream (`layer_seed`), so regenerating one layer
+  cannot change another.
+* `generate(request, previous, locks)`: locked layers are copied from the previous
+  groove and the rest are generated again.
+* `mutate_layer(groove, request, layer, offset)`: one layer regenerated with a
+  reproducible offset, other layers and the progression untouched.
+* Tests: 9 new tests (307 total, 29 suites), including a full groove exported to a
+  single MIDI file and parsed back by the independent reader, and the allocation
+  and stuck-note check on a whole groove.
+
 ## 0.15.0 — the bassline engine
 
 Added:

@@ -65,6 +65,7 @@ AU and CLAP targets need macOS with Xcode and are not started.
 | Style profiles (eight styles as generation parameters, editable) | Implemented, tested; they change what the engines produce |
 | Drum machine (multi-channel step grid, Euclidean and polyrhythm generation, ghosts, accents, ratchets, fills, mute/solo, MIDI export) | Implemented, tested; no sample playback |
 | Bassline engine (ten types, chord-tone targeting, passing notes, octave range, rests, motifs with mutation, swing, per-slot locks) | Implemented, tested; no glide or bass presets |
+| Full groove generator (drums, bass and arpeggio over one key, progression, grid and swing; per-layer seeds; lock a layer and regenerate the rest; reproducible mutation) | Implemented, tested |
 | Sampler (mono sample, root note, interval playback, loop, ADSR, WAV read) | Implemented, tested, allocation-free render loop |
 | Standalone Studio (iPlug2) | Not started — needs macOS + Xcode |
 | VST3 / AU / CLAP | Not started — needs macOS + Xcode |
@@ -86,7 +87,7 @@ AU and CLAP targets need macOS with Xcode and are not started.
 * Not a finished product: `docs/KNOWN_ISSUES.md` lists every known gap, including
   the parts of each engine that are deliberately unfinished.
 
-298 automated tests across 28 suites, 0 failures. Clean under
+307 automated tests across 29 suites, 0 failures. Clean under
 AddressSanitizer + UndefinedBehaviorSanitizer with leak detection. See
 `docs/QA.md` for the test inventory and `docs/KNOWN_ISSUES.md` for what is
 deliberately unfinished.
@@ -96,7 +97,7 @@ deliberately unfinished.
 ```sh
 cmake -S . -B build
 cmake --build build -j
-cd build && ctest          # 28 suites
+cd build && ctest          # 29 suites
 ./genesis_demo --seed 20261210 --key C --scale natural_minor --bpm 124 --bars 8 --out /tmp/out
 ```
 
@@ -131,6 +132,7 @@ engine/sampler/       one-sample player with interval playback and looping
 engine/midi_input/    live MIDI normaliser with stuck-note protection
 engine/mixer/         mixer channels, buses, inserts, sends and routing checks
 engine/drums/         multi-channel drum sequencer and generator
+engine/groove/        coordinated drums, bass and arpeggio generation
 engine/profiles/      style profiles as generation parameters
 engine/project/       JSON, project file, generation orchestration
 apps/demo/            command line driver (no UI)

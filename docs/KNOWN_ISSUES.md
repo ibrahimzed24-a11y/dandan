@@ -322,3 +322,19 @@ as working elsewhere in the repository.
 61. **Chord-tone targeting is measured against the generated progression.** If a
     project's harmony is edited outside the harmony engine, the bass is not
     re-checked against it.
+
+## Full groove generator
+
+62. **The arpeggio is fixed by the progression, not by the seed.** With a stated
+    progression, a fixed order and no probability there is nothing random left in
+    the arpeggiator, so the groove seed cannot change the arpeggio. It moves with
+    the seed only when the progression is generated or the order is random.
+63. **Locks are per layer, not per bar or per step.** The groove generator locks a
+    whole track. Per-bar and per-step locks exist in the bassline engine only.
+64. **No A/B comparison.** Two grooves can be generated and compared in code, but
+    there is no listening comparison, because there is no audio playback yet.
+65. **No arrangement sections.** A groove is one loop of up to 32 bars. Sections,
+    chaining and a timeline are not built.
+66. **The groove does not route to the internal synth.** It produces patterns and
+    MIDI. Rendering a groove through the built-in instrument by hand is possible;
+    a project-level routing is not wired to the groove generator.
