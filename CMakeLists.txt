@@ -57,6 +57,7 @@ add_library(genesis_core STATIC
     engine/dsp/src/chain.cpp
     engine/project/src/json.cpp
     engine/project/src/session.cpp
+    engine/project/src/effect_state.cpp
     engine/project/src/project.cpp
 )
 

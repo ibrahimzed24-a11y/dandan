@@ -30,6 +30,11 @@ public:
 
 private:
     TremoloSettings settings_;
+
+public:
+    const TremoloSettings& settings() const noexcept { return settings_; }
+
+private:
     double sample_rate_ = 48000.0;
     double phase_ = 0.0;
     double gain_ = 1.0;
@@ -57,6 +62,11 @@ public:
 
 private:
     ModulationSettings settings_;
+
+public:
+    const ModulationSettings& settings() const noexcept { return settings_; }
+
+private:
     double sample_rate_ = 48000.0;
     double phase_ = 0.0;
     std::vector<double> line_left_;
@@ -86,6 +96,11 @@ public:
 
 private:
     PhaserSettings settings_;
+
+public:
+    const PhaserSettings& settings() const noexcept { return settings_; }
+
+private:
     double sample_rate_ = 48000.0;
     double phase_ = 0.0;
     double centre_hz_ = 600.0;
@@ -111,6 +126,11 @@ public:
 
 private:
     SaturationSettings settings_;
+
+public:
+    const SaturationSettings& settings() const noexcept { return settings_; }
+
+private:
     double drive_ = 1.0;
     Biquad tone_left_;
     Biquad tone_right_;
@@ -131,6 +151,11 @@ public:
 
 private:
     BitcrusherSettings settings_;
+
+public:
+    const BitcrusherSettings& settings() const noexcept { return settings_; }
+
+private:
     double step_ = 1.0;
     int counter_ = 0;
     double held_left_ = 0.0;

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.19.7 — effect settings in the project file
+
+Added:
+
+* `effect_to_json` / `effect_from_json`: every one of the thirteen built-in
+  effects writes its settings, tagged with its type, and configures itself again
+  from them on load. The session records the sample rate the effects were
+  configured at.
+* `settings()` on the effects that did not expose it. `Biquad` now keeps the
+  settings its coefficients came from, and `FilterCascade` keeps the kind,
+  frequency, Q, gain and stage count it was built with.
+* A session sample rate, validated on load, and an insert whose effect state names
+  an effect this build does not have refused with the effect's name in the reason.
+* Tests: 2 new tests (356 total): a high-pass filter, a compressor, a ping-pong
+  delay, a reverb and a master limiter coming back with every setting intact, the
+  restored limiter matching the saved one sample for sample on a 1.8x sine, a
+  re-save producing identical bytes, and an unknown effect refused.
+
 ## 0.19.6 — the master fader before the chain, and a visualization bundle
 
 Changed:

@@ -40,6 +40,11 @@ public:
 
 private:
     DelaySettings settings_;
+
+public:
+    const DelaySettings& settings() const noexcept { return settings_; }
+
+private:
     std::vector<double> left_;
     std::vector<double> right_;
     std::size_t write_ = 0;
@@ -71,6 +76,11 @@ public:
 
 private:
     ReverbSettings settings_;
+
+public:
+    const ReverbSettings& settings() const noexcept { return settings_; }
+
+private:
     double sample_rate_ = 48000.0;
     std::vector<double> lines_[4];
     std::size_t lengths_[4] = {0, 0, 0, 0};

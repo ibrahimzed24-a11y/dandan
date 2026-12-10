@@ -67,6 +67,11 @@ json::Value insert_to_json(const mixer::Insert& insert) {
     slot.set("wet", json::Value::number(insert.wet));
     slot.set("parallel", json::Value::boolean(insert.parallel));
     slot.set("sidechain", json::Value::integer(insert.sidechain));
+    // The effect's own settings, tagged with its type. A plugin insert has no
+    // native effect here, so the member is simply absent.
+    if (insert.effect.has_value()) {
+        slot.set("effect", effect_to_json(*insert.effect));
+    }
     return slot;
 }
 
@@ -203,7 +208,27 @@ bool base64_decode(const std::string& text, std::string* out, std::string* error
 }
 namespace {
 
-bool channel_from_json(const json::Value& item, mixer::Channel& channel, std::string* error) {
+bool insert_from_json(const json::Value& slot, double sample_rate, mixer::Insert& insert, std::string* error) {
+    if (const auto* value = slot.find("plugin")) insert.plugin = value->as_string();
+    if (const auto* value = slot.find("bypassed")) insert.bypassed = value->as_bool();
+    if (const auto* value = slot.find("wet")) insert.wet = value->as_double(1.0);
+    if (const auto* value = slot.find("parallel")) insert.parallel = value->as_bool();
+    if (const auto* value = slot.find("sidechain")) insert.sidechain = value->as_int(-1);
+    if (const auto* effect = slot.find("effect")) {
+        dsp::Effect configured;
+        std::string effect_error;
+        if (!effect_from_json(*effect, sample_rate, configured, &effect_error)) {
+            if (error != nullptr) {
+                *error = "insert '" + insert.plugin + "': " + effect_error;
+            }
+            return false;
+        }
+        insert.effect = std::move(configured);
+    }
+    return true;
+}
+
+bool channel_from_json(const json::Value& item, double sample_rate, mixer::Channel& channel, std::string* error) {
     if (!item.is_object()) {
         if (error != nullptr) {
             *error = "mixer channel is not an object";
@@ -227,11 +252,9 @@ bool channel_from_json(const json::Value& item, mixer::Channel& channel, std::st
         }
         for (const auto& slot : inserts->elements()) {
             mixer::Insert insert;
-            if (const auto* value = slot.find("plugin")) insert.plugin = value->as_string();
-            if (const auto* value = slot.find("bypassed")) insert.bypassed = value->as_bool();
-            if (const auto* value = slot.find("wet")) insert.wet = value->as_double(1.0);
-            if (const auto* value = slot.find("parallel")) insert.parallel = value->as_bool();
-            if (const auto* value = slot.find("sidechain")) insert.sidechain = value->as_int(-1);
+            if (!insert_from_json(slot, sample_rate, insert, error)) {
+                return false;
+            }
             channel.inserts.push_back(std::move(insert));
         }
     }
@@ -258,6 +281,7 @@ bool channel_from_json(const json::Value& item, mixer::Channel& channel, std::st
 
 json::Value session_to_json(const Session& session) {
     json::Value root = json::Value::object();
+    root.set("sample_rate", json::Value::number(session.sample_rate));
 
     json::Value channels = json::Value::array();
     for (const auto& channel : session.mixer.channels()) {
@@ -320,6 +344,13 @@ bool session_from_json(const json::Value& object, Session& out, std::string* err
         return fail("session is not an object");
     }
     out = Session{};
+    if (const auto* value = object.find("sample_rate")) {
+        const double rate = value->as_double(48000.0);
+        if (rate <= 0.0) {
+            return fail("session sample_rate must be positive");
+        }
+        out.sample_rate = rate;
+    }
     if (const auto* mixer_object = object.find("mixer")) {
         const json::Value* channels = mixer_object->find("channels");
         if (channels == nullptr || !channels->is_array()) {
@@ -327,7 +358,7 @@ bool session_from_json(const json::Value& object, Session& out, std::string* err
         }
         for (const auto& item : channels->elements()) {
             mixer::Channel channel;
-            if (!channel_from_json(item, channel, error)) {
+            if (!channel_from_json(item, out.sample_rate, channel, error)) {
                 return false;
             }
             if (out.mixer.add_channel(std::move(channel)) < 0) {
@@ -347,11 +378,9 @@ bool session_from_json(const json::Value& object, Session& out, std::string* err
                 }
                 for (const auto& slot : inserts->elements()) {
                     mixer::Insert insert;
-                    if (const auto* value = slot.find("plugin")) insert.plugin = value->as_string();
-                    if (const auto* value = slot.find("bypassed")) insert.bypassed = value->as_bool();
-                    if (const auto* value = slot.find("wet")) insert.wet = value->as_double(1.0);
-                    if (const auto* value = slot.find("parallel")) insert.parallel = value->as_bool();
-                    if (const auto* value = slot.find("sidechain")) insert.sidechain = value->as_int(-1);
+                    if (!insert_from_json(slot, out.sample_rate, insert, error)) {
+                        return false;
+                    }
                     out.mixer.master_inserts().push_back(std::move(insert));
                 }
             }
@@ -432,7 +461,8 @@ bool session_from_json(const json::Value& object, Session& out, std::string* err
         }
     }
     for (const auto& member : object.members()) {
-        if (member.first != "mixer" && member.first != "plugins" && warnings != nullptr) {
+        if (member.first != "mixer" && member.first != "plugins" && member.first != "sample_rate" &&
+            warnings != nullptr) {
             warnings->push_back("session." + member.first + " is not understood by this build");
         }
     }

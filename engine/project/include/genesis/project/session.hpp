@@ -26,6 +26,9 @@ struct PluginInstance {
 
 struct Session {
     mixer::Mixer mixer;
+    // The rate the effects were configured at. Effect settings are numbers, not
+    // coefficients, so they are configured again at this rate on load.
+    double sample_rate = 48000.0;
     // The automation lanes, kept next to the mixer they drive. Restoring them
     // means the transport moves the same parameters it moved when the file was
     // saved.
@@ -38,6 +41,10 @@ std::string base64_encode(const std::string& bytes);
 bool base64_decode(const std::string& text, std::string* out, std::string* error);
 
 json::Value session_to_json(const Session& session);
+
+// One effect's settings, tagged with its type so the slot can be rebuilt on load.
+json::Value effect_to_json(const dsp::Effect& effect);
+bool effect_from_json(const json::Value& value, double sample_rate, dsp::Effect& out, std::string* error);
 bool session_from_json(const json::Value& object, Session& out, std::string* error,
                        std::vector<std::string>* warnings);
 

@@ -35,6 +35,7 @@ bool Biquad::configure(const BiquadSettings& settings, double sample_rate, std::
     if (!settings.validate(sample_rate, error)) {
         return false;
     }
+    settings_ = settings;
     const double w0 = 2.0 * 3.14159265358979323846 * settings.frequency_hz / sample_rate;
     const double cos_w0 = std::cos(w0);
     const double sin_w0 = std::sin(w0);
@@ -138,6 +139,10 @@ bool FilterCascade::configure(FilterKind kind, double frequency_hz, double q, do
         }
         return false;
     }
+    kind_ = kind;
+    frequency_hz_ = frequency_hz;
+    q_ = q;
+    gain_db_ = gain_db;
     stages_.assign(static_cast<std::size_t>(stages), Biquad{});
     for (auto& stage : stages_) {
         BiquadSettings settings;

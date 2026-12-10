@@ -259,15 +259,18 @@ as working elsewhere in the repository.
 42. **Plugin state is an opaque base64 blob.** The project stores what a plugin
     produced and never interprets it; there is no parameter mapping, no automation
     lanes for plugin parameters, and no preset browser.
-43. **The session saves the board, not the effect settings.** The project file
-    stores the routing graph, every fader, pan, mute and solo, each insert's plugin
-    id, bypass, wet, parallel flag and sidechain source, the master fader, the
-    master monitor bypass, the master inserts, and every automation lane with its
-    points and mode. What it does not store is the *settings inside* a built-in
-    effect: the compressor's threshold, the delay's time, the reverb's size and so
-    on. Those come back at their defaults. Fixing that needs a settings accessor on
-    each of the thirteen effect types plus a tagged encoder, and it is the next
-    piece of this work.
+43. **The session saves the effect settings, not the effect's running state.**
+    The project file stores, for every insert on every channel and on the master,
+    which effect it is and the settings it was configured with - a filter's kind,
+    cutoff, Q and gain; a compressor's threshold, ratio, attack, release, knee and
+    makeup; a delay's mode and times; a reverb's decay and diffusion; a limiter's
+    ceiling, lookahead and release, and so on for all thirteen built-in effects.
+    Loading configures them again at the session's sample rate. What is not stored
+    is the running state itself - a delay's line, a reverb's tail, an envelope's
+    position - so a reopened project starts with empty effects, which is what a
+    transport stop does anyway. A plugin instance's state is still the opaque blob
+    of item 42.
+
 44. **No MIDI input assignments are persisted yet.** The MIDI normaliser exists
     and the mixer exists, but which device feeds which track is not in the project
     file.

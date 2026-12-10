@@ -43,7 +43,12 @@ public:
     double a1() const noexcept { return a1_; }
     double a2() const noexcept { return a2_; }
 
+    // The settings the coefficients were computed from, so a configured filter can
+    // be written to a project and configured again from the same numbers.
+    const BiquadSettings& settings() const noexcept { return settings_; }
+
 private:
+    BiquadSettings settings_{};
     double b0_ = 1.0;
     double b1_ = 0.0;
     double b2_ = 0.0;
@@ -63,7 +68,17 @@ public:
     double magnitude_db(double frequency_hz, double sample_rate) const noexcept;
     int stages() const noexcept { return static_cast<int>(stages_.size()); }
 
+    // The settings the cascade was built from.
+    FilterKind kind() const noexcept { return kind_; }
+    double frequency_hz() const noexcept { return frequency_hz_; }
+    double q() const noexcept { return q_; }
+    double gain_db() const noexcept { return gain_db_; }
+
 private:
+    FilterKind kind_ = FilterKind::Peak;
+    double frequency_hz_ = 1000.0;
+    double q_ = 0.707;
+    double gain_db_ = 0.0;
     std::vector<Biquad> stages_;
 };
 

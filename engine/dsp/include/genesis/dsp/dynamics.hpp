@@ -65,6 +65,7 @@ public:
     double process(double& left, double& right) noexcept;
     bool is_open() const noexcept { return open_; }
     double gain_db() const noexcept { return gain_db_; }
+    const GateSettings& settings() const noexcept { return settings_; }
 
 private:
     GateSettings settings_;
@@ -91,6 +92,7 @@ public:
     void process(double& left, double& right) noexcept;
     double gain_reduction_db() const noexcept { return gain_reduction_db_; }
     std::size_t lookahead_frames() const noexcept { return delay_left_.size(); }
+    const LimiterSettings& settings() const noexcept { return settings_; }
 
 private:
     LimiterSettings settings_;
@@ -119,6 +121,7 @@ public:
     void reset() noexcept;
     void process(double& left, double& right) noexcept;
     std::size_t clipped_samples() const noexcept { return clipped_samples_; }
+    const ClipperSettings& settings() const noexcept { return settings_; }
 
 private:
     double shape(double value) const noexcept;

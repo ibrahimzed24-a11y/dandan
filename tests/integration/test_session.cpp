@@ -4,6 +4,8 @@
 #include "genesis/project/session.hpp"
 #include "harness.hpp"
 
+#include <cmath>
+
 #include <string>
 #include <vector>
 
@@ -300,4 +302,162 @@ TEST(session, an_automation_lane_that_cannot_run_is_refused_with_a_reason) {
     std::vector<std::string> warnings;
     CHECK(!session_from_json(broken, restored, &error, &warnings));
     CHECK(error.find("automation") != std::string::npos);
+}
+
+TEST(session, native_effect_settings_survive_the_file) {
+    Session original;
+    original.sample_rate = 48000.0;
+    mixer::Channel lead;
+    lead.name = "lead";
+    CHECK_EQ(original.mixer.add_channel(lead), 0);
+    std::string error;
+
+    dsp::BiquadSettings eq;
+    eq.kind = dsp::FilterKind::HighPass;
+    eq.frequency_hz = 1200.0;
+    eq.q = 0.9;
+    dsp::Biquad biquad;
+    CHECK(biquad.configure(eq, 48000.0, &error));
+    mixer::Insert eq_slot;
+    eq_slot.plugin = "biquad";
+    eq_slot.effect = dsp::Effect{biquad};
+    original.mixer.mutable_channel(0)->inserts.push_back(eq_slot);
+
+    dsp::CompressorSettings compressor_settings;
+    compressor_settings.threshold_db = -22.0;
+    compressor_settings.ratio = 5.0;
+    compressor_settings.attack_ms = 3.0;
+    compressor_settings.release_ms = 90.0;
+    compressor_settings.knee_db = 3.0;
+    compressor_settings.makeup_db = 2.0;
+    dsp::Compressor compressor;
+    CHECK(compressor.configure(compressor_settings, 48000.0, &error));
+    mixer::Insert comp_slot;
+    comp_slot.plugin = "compressor";
+    comp_slot.effect = dsp::Effect{compressor};
+    original.mixer.mutable_channel(0)->inserts.push_back(comp_slot);
+
+    dsp::DelaySettings delay_settings;
+    delay_settings.mode = dsp::DelayMode::PingPong;
+    delay_settings.left_ms = 210.0;
+    delay_settings.right_ms = 330.0;
+    delay_settings.feedback = 0.42;
+    delay_settings.wet = 0.28;
+    delay_settings.damping_hz = 5200.0;
+    dsp::StereoDelay delay;
+    CHECK(delay.configure(delay_settings, 48000.0, &error));
+    mixer::Insert delay_slot;
+    delay_slot.plugin = "stereo_delay";
+    delay_slot.effect = dsp::Effect{delay};
+    original.mixer.mutable_channel(0)->inserts.push_back(delay_slot);
+
+    dsp::ReverbSettings reverb_settings;
+    reverb_settings.pre_delay_ms = 12.0;
+    reverb_settings.decay_seconds = 2.4;
+    reverb_settings.size = 0.7;
+    reverb_settings.damping_hz = 4800.0;
+    reverb_settings.diffusion = 0.62;
+    reverb_settings.wet = 0.31;
+    dsp::Reverb reverb;
+    CHECK(reverb.configure(reverb_settings, 48000.0, &error));
+    mixer::Insert reverb_slot;
+    reverb_slot.plugin = "reverb";
+    reverb_slot.effect = dsp::Effect{reverb};
+    original.mixer.mutable_channel(0)->inserts.push_back(reverb_slot);
+
+    dsp::LimiterSettings limiter_settings;
+    limiter_settings.ceiling_db = -2.5;
+    limiter_settings.lookahead_ms = 3.0;
+    limiter_settings.release_ms = 65.0;
+    dsp::Limiter limiter;
+    CHECK(limiter.configure(limiter_settings, 48000.0, &error));
+    mixer::Insert limiter_slot;
+    limiter_slot.plugin = "master_limiter";
+    limiter_slot.effect = dsp::Effect{limiter};
+    original.mixer.master_inserts().push_back(limiter_slot);
+
+    const json::Value json = session_to_json(original);
+    Session restored;
+    std::vector<std::string> warnings;
+    CHECK(session_from_json(json, restored, &error, &warnings));
+    CHECK(warnings.empty());
+    CHECK_NEAR(restored.sample_rate, 48000.0, 1e-12);
+
+    // The settings came back, not just the type: a filter's cutoff, a compressor's
+    // ratio, a delay's times and a limiter's ceiling.
+    const auto& restored_inserts = restored.mixer.channel(0).inserts;
+    CHECK_EQ(restored_inserts.size(), static_cast<std::size_t>(4));
+    CHECK(restored_inserts[0].effect.has_value());
+    const auto& restored_eq = std::get<dsp::Biquad>(*restored_inserts[0].effect).settings();
+    CHECK(restored_eq.kind == dsp::FilterKind::HighPass);
+    CHECK_NEAR(restored_eq.frequency_hz, 1200.0, 1e-12);
+    CHECK_NEAR(restored_eq.q, 0.9, 1e-12);
+    const auto& restored_comp = std::get<dsp::Compressor>(*restored_inserts[1].effect).settings();
+    CHECK_NEAR(restored_comp.threshold_db, -22.0, 1e-12);
+    CHECK_NEAR(restored_comp.ratio, 5.0, 1e-12);
+    CHECK_NEAR(restored_comp.attack_ms, 3.0, 1e-12);
+    CHECK_NEAR(restored_comp.release_ms, 90.0, 1e-12);
+    CHECK_NEAR(restored_comp.knee_db, 3.0, 1e-12);
+    CHECK_NEAR(restored_comp.makeup_db, 2.0, 1e-12);
+    const auto& restored_delay = std::get<dsp::StereoDelay>(*restored_inserts[2].effect).settings();
+    CHECK(restored_delay.mode == dsp::DelayMode::PingPong);
+    CHECK_NEAR(restored_delay.left_ms, 210.0, 1e-12);
+    CHECK_NEAR(restored_delay.right_ms, 330.0, 1e-12);
+    CHECK_NEAR(restored_delay.feedback, 0.42, 1e-12);
+    const auto& restored_reverb = std::get<dsp::Reverb>(*restored_inserts[3].effect).settings();
+    CHECK_NEAR(restored_reverb.decay_seconds, 2.4, 1e-12);
+    CHECK_NEAR(restored_reverb.diffusion, 0.62, 1e-12);
+    CHECK_EQ(restored.mixer.master_inserts().size(), static_cast<std::size_t>(1));
+    CHECK(restored.mixer.master_inserts()[0].effect.has_value());
+    const auto& restored_limiter = std::get<dsp::Limiter>(*restored.mixer.master_inserts()[0].effect).settings();
+    CHECK_NEAR(restored_limiter.ceiling_db, -2.5, 1e-12);
+    CHECK_NEAR(restored_limiter.lookahead_ms, 3.0, 1e-12);
+    CHECK_NEAR(restored_limiter.release_ms, 65.0, 1e-12);
+
+    // The restored limiter behaves like the one that was saved, sample for sample,
+    // which is the point of storing settings instead of coefficients.
+    dsp::Limiter again;
+    CHECK(again.configure(restored_limiter, 48000.0, &error));
+    dsp::Limiter fresh;
+    CHECK(fresh.configure(limiter_settings, 48000.0, &error));
+    for (int i = 0; i < 4000; ++i) {
+        const double sample = 1.8 * std::sin(2.0 * 3.14159265358979323846 * 220.0 * static_cast<double>(i) / 48000.0);
+        double left_a = sample;
+        double right_a = sample;
+        double left_b = sample;
+        double right_b = sample;
+        fresh.process(left_a, right_a);
+        again.process(left_b, right_b);
+        CHECK_NEAR(left_a, left_b, 1e-12);
+        CHECK_NEAR(right_a, right_b, 1e-12);
+    }
+
+    // And a re-save is the same bytes.
+    CHECK_EQ(json.dump(), session_to_json(restored).dump());
+}
+
+TEST(session, an_effect_state_naming_an_effect_this_build_lacks_is_refused) {
+    json::Value broken = json::Value::object();
+    broken.set("sample_rate", json::Value::number(48000.0));
+    json::Value mixer_object = json::Value::object();
+    json::Value channels = json::Value::array();
+    json::Value channel = json::Value::object();
+    channel.set("name", json::Value::string("lead"));
+    json::Value inserts = json::Value::array();
+    json::Value slot = json::Value::object();
+    slot.set("plugin", json::Value::string("from_the_future"));
+    json::Value effect = json::Value::object();
+    effect.set("type", json::Value::string("spectral_shimmer"));
+    slot.set("effect", std::move(effect));
+    inserts.push(std::move(slot));
+    channel.set("inserts", std::move(inserts));
+    channels.push(std::move(channel));
+    mixer_object.set("channels", std::move(channels));
+    broken.set("mixer", std::move(mixer_object));
+
+    Session restored;
+    std::string error;
+    std::vector<std::string> warnings;
+    CHECK(!session_from_json(broken, restored, &error, &warnings));
+    CHECK(error.find("spectral_shimmer") != std::string::npos);
 }
