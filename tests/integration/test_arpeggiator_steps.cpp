@@ -1,7 +1,10 @@
 // The arpeggiator's step machinery: as-played order, triplet and dotted
 // divisions, rests, ties, velocity lanes and ratchets. Each is measured on the
 // notes that come out, not on the settings that went in.
+#include "alloc_probe.hpp"
 #include "genesis/arpeggiator/arpeggiator.hpp"
+#include "genesis/midi/scheduler.hpp"
+#include "genesis/midi/sequence.hpp"
 #include "genesis/project/project.hpp"
 #include "genesis/theory/scale.hpp"
 #include "harness.hpp"
@@ -212,4 +215,44 @@ TEST(arpeggiator_steps, the_chromatic_scale_is_available_and_snaps_every_pitch) 
     // The scale is in the catalogue with the rest, and reachable by name.
     const auto scales = theory::all_scales();
     CHECK_EQ(scales.size(), static_cast<std::size_t>(18));
+}
+
+TEST(arpeggiator_steps, playing_a_generated_arpeggio_allocates_nothing_and_leaves_no_notes_held) {
+    Settings settings;
+    settings.order = Order::UpDown;
+    settings.octaves = 2;
+    settings.steps = {StepKind::Note, StepKind::Tie, StepKind::Rest, StepKind::Note};
+    settings.ratchet = 2;
+    Rng rng(5);
+    const auto exported = generate({60, 64, 67, 71}, settings, rng);
+    midi::CompileOptions options;
+    options.ppq = exported.ppq;
+    options.track = exported.track;
+    midi::MidiSequence sequence;
+    sequence.ppq = exported.ppq;
+    sequence.bpm = 120.0;
+    sequence.tracks.push_back(midi::compile_pattern(exported, options));
+    CHECK(sequence.validate(nullptr));
+
+    midi::MidiScheduler scheduler;
+    scheduler.prepare(48000.0, 512);
+    scheduler.set_sequence(sequence);
+    scheduler.play(0);
+    const double seconds = (static_cast<double>(sequence.length_ticks()) /
+                            static_cast<double>(sequence.ppq)) * 0.5 + 2.0;
+    const int blocks = static_cast<int>(seconds * 48000.0 / 512.0) + 2;
+    midi::ScheduledEvent buffer[512];
+    long long allocations = 0;
+    {
+        genesis_test::AllocationProbe probe;
+        for (int i = 0; i < blocks; ++i) {
+            scheduler.process(512, buffer, 512);
+        }
+        allocations = probe.count();
+    }
+    CHECK_EQ(allocations, 0);
+    CHECK_EQ(scheduler.active_note_count(), 0);
+    CHECK(scheduler.stats().note_ons > 0);
+    CHECK_EQ(scheduler.stats().note_ons, scheduler.stats().note_offs);
+    CHECK_EQ(scheduler.stats().note_ons_dropped, static_cast<std::uint64_t>(0));
 }

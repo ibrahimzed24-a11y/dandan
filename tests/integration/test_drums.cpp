@@ -1,6 +1,8 @@
 // The drum machine: the grid it generates, the patterns it exports, and the
 // musical properties that make it a generator rather than a randomiser.
+#include "alloc_probe.hpp"
 #include "genesis/drums/drums.hpp"
+#include "genesis/midi/scheduler.hpp"
 #include "genesis/midi/sequence.hpp"
 #include "harness.hpp"
 
@@ -283,4 +285,40 @@ TEST(drums, the_exported_pattern_lands_on_the_midi_grid_and_pairs_its_notes) {
     }
     CHECK_EQ(ons, static_cast<int>(exported.note_count()));
     CHECK_EQ(offs, ons);
+}
+
+TEST(drums, playing_the_exported_grid_allocates_nothing_and_leaves_no_notes_held) {
+    Settings settings = base_settings();
+    Rng rng(11);
+    const auto exported = generate(settings, rng).to_pattern();
+    midi::CompileOptions options;
+    options.ppq = exported.ppq;
+    options.track = exported.track;
+    midi::MidiSequence sequence;
+    sequence.ppq = exported.ppq;
+    sequence.bpm = 120.0;
+    sequence.tracks.push_back(midi::compile_pattern(exported, options));
+    CHECK(sequence.validate(nullptr));
+
+    midi::MidiScheduler scheduler;
+    scheduler.prepare(48000.0, 512);
+    scheduler.set_sequence(sequence);
+    scheduler.play(0);
+    const double seconds = (static_cast<double>(sequence.length_ticks()) /
+                            static_cast<double>(sequence.ppq)) * 0.5 + 2.0;
+    const int blocks = static_cast<int>(seconds * 48000.0 / 512.0) + 2;
+    midi::ScheduledEvent buffer[512];
+    long long allocations = 0;
+    {
+        genesis_test::AllocationProbe probe;
+        for (int i = 0; i < blocks; ++i) {
+            scheduler.process(512, buffer, 512);
+        }
+        allocations = probe.count();
+    }
+    CHECK_EQ(allocations, 0);
+    CHECK_EQ(scheduler.active_note_count(), 0);
+    CHECK(scheduler.stats().note_ons > 0);
+    CHECK_EQ(scheduler.stats().note_ons, scheduler.stats().note_offs);
+    CHECK_EQ(scheduler.stats().note_ons_dropped, static_cast<std::uint64_t>(0));
 }

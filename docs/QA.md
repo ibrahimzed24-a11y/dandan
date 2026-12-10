@@ -4,11 +4,11 @@
 
 ```sh
 cmake --build build -j && cd build && ctest --output-on-failure
-./build/genesis_tests              # all 283 tests
+./build/genesis_tests              # all 285 tests
 ./build/genesis_tests scheduler    # one suite
 ```
 
-## Test inventory (283 tests, 28 suites, 0 failures)
+## Test inventory (285 tests, 28 suites, 0 failures)
 
 | Suite | Tests | Covers |
 | --- | --- | --- |
@@ -38,7 +38,7 @@ cmake --build build -j && cd build && ctest --output-on-failure
 | `session` | 5 | Base64 round trip of binary bytes including NUL and 0xFF, and refusal of malformed text; the mixer restored channel for channel with identical gains and a valid graph; scanned plugins and instance state blobs restored including a crashed plugin's failure text; a project keeping its session while still generating the same music, with a second save producing identical bytes; a broken session refused with a reason and an unknown session key reported as a warning |
 | `arpeggiator_steps` | 9 | As-played keeping the order the notes were given while up sorts them; triplet steps at two thirds of a straight step (24 in a 4/4 bar) and dotted at three halves, checked on note positions; a rest step silent and a tie extending the note before it; a velocity lane replacing the accent rule; a ratchet splitting a step into repeats inside it; step patterns longer than 64 refused and a tie at step 0 refused; determinism of the whole step machinery per seed; the step settings surviving a project round trip with identical bytes; the chromatic scale present, 12 degrees, and snapping as the identity over two octaves |
 | `profiles` | 6 | All eight styles present once and valid, each findable by id; no two profiles carrying the same numbers under different names; applying every profile leaving key, scale, tempo, meter, seed and bar count untouched; ambient and trance generating measurably different note counts from the same seed and project (trance more than twice as many); the same profile applied twice producing identical project bytes; an impossible profile refused with a reason and leaving the project untouched |
-| `drums` | 10 | Grid length at 16, 32 and 64 steps with a channel per instrument; four on the floor placing a kick on every beat with accented downbeats; offbeat, half-time and double-time moving the kick where they say; a Euclidean hat spreading eight pulses evenly; ghost notes quieter than the hits around them; a polyrhythm channel keeping its own step count and repeating to fill the pattern on export; mute and solo deciding what reaches the export; the same seed producing the same pattern and a new seed changing it; a fill appearing in the last bar and invalid settings refused; the exported pattern landing on the grid and compiling to paired MIDI events with nothing left held |
+| `drums` | 11 | Grid length at 16, 32 and 64 steps with a channel per instrument; four on the floor placing a kick on every beat with accented downbeats; offbeat, half-time and double-time moving the kick where they say; a Euclidean hat spreading eight pulses evenly; ghost notes quieter than the hits around them; a polyrhythm channel keeping its own step count and repeating to fill the pattern on export; mute and solo deciding what reaches the export; the same seed producing the same pattern and a new seed changing it; a fill appearing in the last bar and invalid settings refused; the exported pattern landing on the grid and compiling to paired MIDI events with nothing left held; playing that export through the scheduler allocating nothing and leaving no note held |
 | `milestone` | 5 | The acceptance path: seed → patterns → events → `.mid` → parse back → identical bytes; save/reload/regenerate; seed and key sensitivity |
 
 ## Acceptance criteria from the blueprint (section 5) and where they stand

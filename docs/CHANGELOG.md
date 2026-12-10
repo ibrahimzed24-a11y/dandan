@@ -15,9 +15,12 @@ Added:
 * `to_pattern()` exports the grid as a `pattern::Pattern` (with swing applied and
   muted or non-soloed channels dropped) so it compiles to paired MIDI events and
   travels through the existing writer.
+* Allocation and stuck-note checks on the drum export and on the generated
+  arpeggio: the scheduler plays each compiled pattern for its whole length with
+  zero heap allocations, every note-on paired with a note-off, nothing dropped.
 * `docs/DRUMS_BASS_SPEC.md`: his drum and bassline specification, recorded
   unedited.
-* Tests: 10 new tests (283 total, 28 suites).
+* Tests: 11 new tests (285 total, 28 suites).
 
 ## 0.13.0 — style profiles
 
