@@ -15,6 +15,7 @@
 #pragma once
 
 #include "genesis/harmony/harmony.hpp"
+#include "genesis/intelligence/context.hpp"
 #include "genesis/pattern/pattern.hpp"
 #include "genesis/theory/key.hpp"
 
@@ -48,6 +49,12 @@ bool is_strong_beat(Tick tick, int ppq, int beat_unit);
 
 Report apply(pattern::Pattern& melody, const theory::Key& key, const harmony::Progression& progression,
              const Settings& settings);
+
+// The same pass, with the chord and the strong beat resolved through a shared context
+// instead of being worked out again here. The signature above is kept for callers that
+// hold a key and a progression; it builds a context from the melody's own metre and
+// calls this one, so both paths run the same code.
+Report apply(pattern::Pattern& melody, const MusicalContext& context, const Settings& settings);
 
 // Independent check: false and `error` filled when a note that should agree does
 // not. Shares no code with apply() beyond chord_at().

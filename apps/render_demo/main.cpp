@@ -17,6 +17,7 @@
 #include "genesis/voice/preset.hpp"
 #include "genesis/voice/render.hpp"
 #include "genesis/midi/writer.hpp"
+#include "genesis/intelligence/context.hpp"
 #include "genesis/project/project.hpp"
 #include "genesis/theory/pitch.hpp"
 
@@ -298,6 +299,29 @@ int main(int argc, char** argv) {
         }
         groove_result = genesis::groove::generate(request);
         const auto& groove = *groove_result;
+        // The shared context, asked once per bar: the chord in force and how far it is
+        // from the tonic. The same object the generators resolve against.
+        {
+            genesis::intelligence::ContextSettings context_settings;
+            context_settings.ppq = request.ppq;
+            context_settings.beats_per_bar = request.beats_per_bar;
+            context_settings.beat_unit = request.beat_unit;
+            context_settings.phrase_bars = 2;
+            genesis::intelligence::MusicalContext context;
+            if (!context.prepare(request.key, groove.progression, context_settings, &error)) {
+                std::fprintf(stderr, "context: %s\n", error.c_str());
+                return 1;
+            }
+            std::printf("tension     :");
+            for (int bar = 0; bar < options.bars; ++bar) {
+                const genesis::Tick tick = static_cast<genesis::Tick>(bar) * request.beats_per_bar *
+                                           genesis::ticks_per_beat(request.ppq, request.beat_unit);
+                const genesis::intelligence::Moment moment = context.at(tick);
+                std::printf(" %d:%.2f %s", bar + 1, moment.tension,
+                            moment.chord != nullptr ? genesis::theory::chord_name(moment.chord->chord).c_str() : "-");
+            }
+            std::printf("\n");
+        }
         genesis::midi::MidiSequence built;
         built.ppq = request.ppq;
         built.bpm = request.bpm;

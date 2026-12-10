@@ -38,6 +38,7 @@ add_library(genesis_core STATIC
     engine/arpeggiator/src/arpeggiator.cpp
     engine/bassline/src/bassline.cpp
     engine/intelligence/src/intelligence.cpp
+    engine/intelligence/src/context.cpp
     engine/evolution/src/evolution.cpp
     engine/modulation/src/modulation.cpp
     engine/instrument/src/synth.cpp
@@ -149,6 +150,6 @@ target_link_libraries(genesis_make_golden PRIVATE genesis_core)
 
 enable_testing()
 add_test(NAME all COMMAND genesis_tests)
-foreach(suite rng theory pattern json project sequence scheduler writer rt tempo_map generators rhythm arpeggiator bassline engines intelligence evolution modulation instrument sampler midi_input mixer plugins profiles session drums groove dsp oscillator voice filter mod_matrix voice_engine polyphony presets voice_render arpeggiator_steps arrangement kit ab milestone level_match)
+foreach(suite rng theory pattern json project sequence scheduler writer rt tempo_map generators rhythm arpeggiator bassline engines intelligence evolution modulation instrument sampler midi_input mixer plugins profiles session drums groove dsp oscillator voice filter mod_matrix voice_engine polyphony presets voice_render arpeggiator_steps arrangement kit ab milestone level_match musical_context)
     add_test(NAME ${suite} COMMAND genesis_tests ${suite})
 endforeach()

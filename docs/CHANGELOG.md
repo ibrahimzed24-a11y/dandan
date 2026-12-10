@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.19.25 — The shared musical context
+
+Added `intelligence::MusicalContext`: one object every engine can ask what is happening at
+a tick, so a bar, a chord and a phrase mean the same thing everywhere. `prepare()` takes
+the key, the progression and the metre; `at(tick)` returns the chord in force with the
+chord root placed inside the context's register, the bar and beat, the phrase and the
+beat inside it, and a tension value. `tension_of()` measures how far a chord sits from the
+tonic triad: the share of its pitch classes the tonic triad does not contain, plus a
+penalty for a tritone anywhere inside it.
+
+The Musical Intelligence Layer now resolves through the context. `apply(melody, key,
+progression, settings)` builds a context from the melody's own metre and calls
+`apply(melody, context, settings)`, so there is one implementation of "which chord is
+under this note" instead of two.
+
+`genesis_render` prints the tension curve of the groove it rendered, bar by bar, with the
+chord in force. On the 8-bar groove in A natural minor with the progression i-VI-iv-v:
+bars 1 and 5 at 0.00 (Am), bars 2 and 6 at 0.23 (F), bars 3, 4, 7 and 8 at 0.47 (Dm, Em).
+
+7 new tests (468 total, 43 suites).
+
 ## 0.19.24 — A part's level is matched by RMS, with a peak guard, and the drums got body
 
 Added `mixer::match_part_level`: a part is matched against the tonal half of the mix by

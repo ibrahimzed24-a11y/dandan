@@ -22,21 +22,36 @@ serialisation, all with tests. This is what this repository contains.
 ## Phase 2 — First playable engines: started
 
 * Melody: first slice done (monophonic, contours, phrases, motif repeat,
-  humanisation). Polyphony, tension and per-note probability outstanding.
+  humanisation). Polyphony and per-note probability outstanding.
 * Harmony: first slice done (diatonic progressions, triads to ninths, voice
   leading). Chromatic borrowing and modulation outstanding.
-* Rhythm sequencer: not started. Target: 16/32/64 steps, Euclidean rhythms,
-  polyrhythm, swing, per-step probability, ratchets, ghost notes.
-* Arpeggiator: not started. Target: up/down/up-down/random/custom order, octave
-  range, gate, division, velocity patterns, chord-triggered input.
-* Bassline: not started. Target: root-aware, scale-aware, offbeat patterns,
-  kick avoidance, groove presets.
+* Rhythm sequencer: done (16/32/64 steps, Euclidean rhythms, polyrhythm, swing,
+  per-step probability, ratchets, ghost notes, accents).
+* Arpeggiator: done (up/down/up-down/down-up/random/custom order, octave range,
+  gate, division, velocity lanes, chord-triggered input).
+* Bassline: done (ten types, root-aware, scale-aware, kick avoidance, per-slot
+  locks, mutation). Glide and bass presets outstanding.
+* Drums and groove: done as a first slice (multi-channel drum machine with kits
+  as data, coordinated drums/bass/arp generation, per-layer locks). No sample kit
+  ships and the drum voice is one percussive preset for every pad.
 
-## Phase 3 — Musical Intelligence Layer: not started
+Phase 2 is not complete in the blueprint's sense: polyphony in the melody engine
+and chromatic harmony are still open.
+
+## Phase 3 — Musical Intelligence Layer: started
 
 A shared musical context (key, scale, active chord, bar and beat, phrase,
 register, density, tension) that the engines resolve against, so melody follows
 chords and bass follows roots instead of each engine guessing.
+
+Done: `intelligence::MusicalContext` (key, progression, metre, chord in force,
+bar/beat/phrase, chord root in the register, tension), and the melody referee
+running through it. The tension curve is printed by `genesis_render`.
+
+Outstanding: density and register are not carried by the context yet, the
+generators still take their own settings rather than resolving against it, and
+the tension measure is a heuristic (share of pitch classes outside the tonic
+triad plus a tritone penalty) with no listening behind it.
 
 ## Phase 4 — Evolution: not started
 
@@ -54,7 +69,12 @@ because it could not be compiled or seen here.
 Same reason. The engine is already framework-independent so the adapters can be
 thin.
 
-## Phase 7 — Sampler, modulation, advanced arrangement: not started
+## Phase 7 — Sampler, modulation, advanced arrangement: partly started
+
+Modulation, the sampler and the arrangement engine have first slices; the voice
+engine (oscillators, filter, envelopes, matrix, polyphony, presets) and the DSP
+rack with the mixer are built. FM, granular and the effects rack as a product
+surface are not.
 
 ## Phase 8 — Commercial preparation: not started
 

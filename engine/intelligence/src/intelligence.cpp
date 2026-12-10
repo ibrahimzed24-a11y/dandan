@@ -91,18 +91,31 @@ int nearest_chord_tone(const harmony::ChordSpan& span, int pitch) {
 
 Report apply(pattern::Pattern& melody, const theory::Key& key, const harmony::Progression& progression,
              const Settings& settings) {
+    ContextSettings context_settings;
+    context_settings.ppq = melody.ppq;
+    context_settings.beats_per_bar = melody.beats_per_bar;
+    context_settings.beat_unit = melody.beat_unit;
+    MusicalContext context;
+    if (!context.prepare(key, progression, context_settings, nullptr)) {
+        return Report{};
+    }
+    return apply(melody, context, settings);
+}
+
+Report apply(pattern::Pattern& melody, const MusicalContext& context, const Settings& settings) {
     Report report;
-    if (progression.chords.empty()) {
+    if (context.progression().chords.empty()) {
         return report;
     }
+    const ContextSettings& context_settings = context.settings();
     melody.sort_notes();
     for (std::size_t i = 0; i < melody.notes.size(); ++i) {
         auto& note = melody.notes[i];
         ++report.notes_checked;
-        if (!key.contains(note.pitch)) {
-            note.pitch = key.snap(note.pitch);  // the layer also keeps the melody in key
+        if (!context.key().contains(note.pitch)) {
+            note.pitch = context.key().snap(note.pitch);   // the layer also keeps the melody in key
         }
-        const harmony::ChordSpan* span = chord_at(progression, note.start);
+        const harmony::ChordSpan* span = chord_at(context.progression(), note.start);
         if (span == nullptr) {
             continue;
         }
@@ -111,7 +124,7 @@ Report apply(pattern::Pattern& melody, const theory::Key& key, const harmony::Pr
             continue;
         }
         const bool strong = settings.strong_beats_only
-            ? is_strong_beat(note.start, melody.ppq, melody.beat_unit)
+            ? is_strong_beat(note.start, context_settings.ppq, context_settings.beat_unit)
             : true;
         if (!strong) {
             continue;

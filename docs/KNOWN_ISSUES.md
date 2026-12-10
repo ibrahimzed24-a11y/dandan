@@ -503,3 +503,13 @@ as working elsewhere in the repository.
     own peak and soft-clipped for listening, so a stem's level says nothing about where
     that part sits in the mix. The printed RMS numbers and the drum fader are the
     measurements that do.
+
+85. **The shared context carries harmony, not density or register, and one engine uses
+    it.** `intelligence::MusicalContext` answers the chord in force, the bar, beat and
+    phrase, the chord root in the register, and a tension value. It does not carry a
+    density target or a register band, so the melody, bass, arp and drum engines still
+    take their own settings and work out their own bar counting. The only engine that
+    resolves through the context today is the melody referee, which is what makes the
+    claim "one source of truth" true for one caller and not for the rest. Tension is a
+    heuristic - the share of a chord's pitch classes outside the tonic triad plus a
+    tritone penalty - and nobody has judged whether it matches what a listener hears.
