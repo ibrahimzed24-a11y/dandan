@@ -58,6 +58,31 @@ as working elsewhere in the repository.
 19. **No glide, no length styles, no sub-bass split.** Notes are one fixed gate
     length per setting.
 
+## Evolution engine
+
+24. **Mutation is note-local.** Each step changes a pitch, a timing or a velocity,
+    one note at a time. There is no phrase-level mutation (transposing a motif,
+    inverting a contour, changing a chord's quality) and no awareness of what the
+    other engines are doing, so an evolved melody can drift away from the
+    progression it started on. The Musical Intelligence Layer can be run after
+    evolution to pull it back, but that is a separate pass, not a constraint.
+25. **Locked notes are preserved exactly, not contextually.** A locked note keeps
+    its pitch, timing and velocity, which is what the user asked for, but a
+    mutation can move a note right next to it, so the locked note's musical role
+    can change even though its data did not.
+26. **`compare()` is a distance heuristic, not a perceptual judgement.** It
+    matches notes by nearest start within an eighth note and then scores overlap,
+    pitch and timing. Two patterns a listener would call identical after a
+    transposition score as different, and a pattern that changes one note in a
+    dense texture scores close to zero.
+27. **Sections are a fixed shape.** Each section has a length, a rate and a seed
+    offset; there is no branching, no automatic call-and-response, and no
+    section-level probability beyond that. `repeat_previous` exists so a section
+    can hold still, which is the only structural control.
+28. **Evolution is not real-time.** `mutate()` runs off the audio thread and
+    rewrites a pattern; there is no incremental mutation while a note is
+    sounding, and no undo beyond keeping the previous pattern.
+
 ## Cross-engine
 
 20. **The Musical Intelligence Layer is opt in.** `engines.intelligence.enabled`

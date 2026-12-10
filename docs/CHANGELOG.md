@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.5.0 — evolution engine
+
+Added:
+
+* `engine/evolution`: mutation of a pattern over time. Per note, per step, a
+  pitch, timing or velocity change is chosen by weight; a section can also thin
+  or thicken the pattern. Locked notes are never touched, moved or removed, and
+  keep their ids so a caller can unlock them again. Sections carry their own
+  length, rate and seed offset, so the piece develops in stages. `compare()`
+  gives an A/B distance between two patterns.
+* `apps/evolution_demo`: a 32-bar run that evolves a melody through eight
+  sections with four locked motif notes per section, tiles the other four
+  engines underneath, verifies the locked notes from the exported data and
+  writes a `.mid` plus a project file.
+* `MidiScheduler`: blocks are now split at tempo changes and each event is
+  placed from the tempo map, so a tempo-mapped event is within one sample
+  (previously up to one block).
+* Tests: 10 new tests (187 total, 18 suites).
+
 ## 0.4.0 — tempo map
 
 Added:

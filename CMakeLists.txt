@@ -38,6 +38,7 @@ add_library(genesis_core STATIC
     engine/arpeggiator/src/arpeggiator.cpp
     engine/bassline/src/bassline.cpp
     engine/intelligence/src/intelligence.cpp
+    engine/evolution/src/evolution.cpp
     engine/project/src/json.cpp
     engine/project/src/project.cpp
 )
@@ -53,6 +54,7 @@ target_include_directories(genesis_core PUBLIC
     engine/arpeggiator/include
     engine/bassline/include
     engine/intelligence/include
+    engine/evolution/include
     engine/project/include
 )
 
@@ -67,6 +69,9 @@ find_package(Threads REQUIRED)
 
 add_executable(genesis_demo apps/demo/main.cpp)
 target_link_libraries(genesis_demo PRIVATE genesis_core)
+
+add_executable(genesis_evolution apps/evolution_demo/main.cpp)
+target_link_libraries(genesis_evolution PRIVATE genesis_core)
 
 # Test sources are globbed so a new test file is picked up without editing this
 # file; CONFIGURE_DEPENDS re-runs CMake when the set changes.
@@ -91,6 +96,6 @@ target_link_libraries(genesis_make_golden PRIVATE genesis_core)
 
 enable_testing()
 add_test(NAME all COMMAND genesis_tests)
-foreach(suite rng theory pattern json project sequence scheduler writer rt tempo_map generators rhythm arpeggiator bassline engines intelligence milestone)
+foreach(suite rng theory pattern json project sequence scheduler writer rt tempo_map generators rhythm arpeggiator bassline engines intelligence evolution milestone)
     add_test(NAME ${suite} COMMAND genesis_tests ${suite})
 endforeach()
