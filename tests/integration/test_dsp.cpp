@@ -2,6 +2,7 @@
 // coefficient maths: a sine goes in, the output is measured back.
 #include "genesis/core/rng.hpp"
 #include "genesis/dsp/biquad.hpp"
+#include "genesis/dsp/delay.hpp"
 #include "genesis/dsp/dynamics.hpp"
 #include "harness.hpp"
 
@@ -331,4 +332,157 @@ TEST(dsp, dynamics_settings_outside_their_range_are_refused) {
     CompressorSettings bad;
     bad.ratio = 100.0;
     CHECK(!refused.configure(bad, 48000.0, &error));
+}
+
+TEST(dsp, the_delay_repeats_at_the_time_it_was_given_and_decays_by_its_feedback) {
+    StereoDelay delay;
+    DelaySettings settings;
+    settings.mode = DelayMode::Stereo;
+    settings.left_ms = 100.0;
+    settings.right_ms = 200.0;
+    settings.feedback = 0.5;
+    settings.wet = 1.0;
+    settings.damping_hz = 18000.0;
+    std::string error;
+    CHECK(delay.configure(settings, 48000.0, &error));
+    CHECK_EQ(delay.left_frames(), static_cast<std::size_t>(4800));
+    CHECK_EQ(delay.right_frames(), static_cast<std::size_t>(9600));
+
+    // An impulse: the first echo must land exactly at the delay time, and the
+    // second at half the level with 0.5 feedback.
+    std::vector<double> left_out;
+    left_out.reserve(30000);
+    for (int i = 0; i < 30000; ++i) {
+        double left = i == 0 ? 1.0 : 0.0;
+        double right = 0.0;
+        delay.process(left, right);
+        left_out.push_back(left);
+    }
+    auto peak_near = [&](int centre, int radius) {
+        double peak = 0.0;
+        for (int i = std::max(0, centre - radius); i < std::min(static_cast<int>(left_out.size()), centre + radius);
+             ++i) {
+            peak = std::max(peak, std::fabs(left_out[static_cast<std::size_t>(i)]));
+        }
+        return peak;
+    };
+    const double first_echo = peak_near(4800, 200);
+    const double second_echo = peak_near(9600, 200);
+    CHECK(first_echo > 0.5);
+    CHECK_NEAR(second_echo / first_echo, 0.5, 0.1);
+    // Nothing before the first echo, which is what "100 ms" has to mean.
+    CHECK(peak_near(2400, 400) < 0.01);
+}
+
+TEST(dsp, the_ping_pong_delay_alternates_sides) {
+    StereoDelay delay;
+    DelaySettings settings;
+    settings.mode = DelayMode::PingPong;
+    settings.left_ms = 50.0;
+    settings.right_ms = 50.0;
+    settings.feedback = 0.6;
+    settings.wet = 1.0;
+    settings.damping_hz = 18000.0;
+    std::string error;
+    CHECK(delay.configure(settings, 48000.0, &error));
+    std::vector<double> left_out(20000, 0.0);
+    std::vector<double> right_out(20000, 0.0);
+    for (int i = 0; i < 20000; ++i) {
+        double left = i == 0 ? 1.0 : 0.0;
+        double right = 0.0;
+        delay.process(left, right);
+        left_out[static_cast<std::size_t>(i)] = left;
+        right_out[static_cast<std::size_t>(i)] = right;
+    }
+    auto peak_between = [](const std::vector<double>& buffer, int from, int to) {
+        double peak = 0.0;
+        for (int i = from; i < to && i < static_cast<int>(buffer.size()); ++i) {
+            peak = std::max(peak, std::fabs(buffer[static_cast<std::size_t>(i)]));
+        }
+        return peak;
+    };
+    // The impulse goes in on the left, so the first echo belongs to the right.
+    CHECK(peak_between(right_out, 2300, 2500) > 0.5);
+    CHECK(peak_between(left_out, 2300, 2500) < 0.05);
+    // And the next one is back on the left.
+    CHECK(peak_between(left_out, 4700, 4900) > 0.2);
+}
+
+TEST(dsp, tempo_sync_puts_the_delay_on_the_grid) {
+    CHECK_NEAR(synced_ms(120.0, 4, false, false), 500.0, 1e-9);     // quarter at 120
+    CHECK_NEAR(synced_ms(120.0, 8, false, false), 250.0, 1e-9);     // eighth
+    CHECK_NEAR(synced_ms(120.0, 8, true, false), 375.0, 1e-9);      // dotted eighth
+    CHECK_NEAR(synced_ms(120.0, 8, false, true), 166.666666, 1e-4); // eighth triplet
+    CHECK_NEAR(synced_ms(140.0, 4, false, false), 60000.0 / 140.0, 1e-9);
+    CHECK_NEAR(synced_ms(0.0, 4, false, false), 0.0, 1e-9);
+}
+
+TEST(dsp, the_reverb_tail_lasts_as_long_as_its_decay_says) {
+    auto energy_at = [](const std::vector<double>& tail, double seconds, double sample_rate) {
+        const std::size_t index = static_cast<std::size_t>(seconds * sample_rate);
+        if (index >= tail.size()) {
+            return 0.0;
+        }
+        double sum = 0.0;
+        const std::size_t window = static_cast<std::size_t>(sample_rate * 0.2);
+        for (std::size_t i = index; i < index + window && i < tail.size(); ++i) {
+            sum += tail[i] * tail[i];
+        }
+        return std::sqrt(sum / static_cast<double>(window));
+    };
+    auto render_tail = [](double decay_seconds, double damping_hz) {
+        Reverb reverb;
+        ReverbSettings settings;
+        settings.decay_seconds = decay_seconds;
+        settings.damping_hz = damping_hz;
+        settings.size = 0.5;
+        settings.wet = 1.0;
+        settings.pre_delay_ms = 0.0;
+        std::string error;
+        CHECK(reverb.configure(settings, 48000.0, &error));
+        CHECK(error.empty());
+        std::vector<double> tail(48000 * 4, 0.0);
+        for (std::size_t i = 0; i < tail.size(); ++i) {
+            double left = i == 0 ? 1.0 : 0.0;
+            double right = 0.0;
+            reverb.process(left, right);
+            CHECK(std::isfinite(left));
+            tail[i] = left;
+        }
+        return tail;
+    };
+
+    const auto short_tail = render_tail(0.5, 8000.0);
+    const auto long_tail = render_tail(3.0, 8000.0);
+    // Early energy is there in both, and the long decay is still audible where the
+    // short one has died.
+    CHECK(energy_at(short_tail, 0.05, 48000.0) > 0.0);
+    const double short_late = energy_at(short_tail, 1.5, 48000.0);
+    const double long_late = energy_at(long_tail, 1.5, 48000.0);
+    CHECK(long_late > short_late * 4.0);
+    // And the long one is 60 dB down by the time its decay says it should be.
+    const double long_early = energy_at(long_tail, 0.05, 48000.0);
+    CHECK(energy_at(long_tail, 3.6, 48000.0) < long_early * 0.01);
+
+    // Damping takes the top off: the same decay with heavy damping leaves less
+    // energy than a bright one.
+    const auto bright = render_tail(2.0, 16000.0);
+    const auto dark = render_tail(2.0, 800.0);
+    CHECK(energy_at(dark, 1.0, 48000.0) < energy_at(bright, 1.0, 48000.0));
+}
+
+TEST(dsp, delay_and_reverb_settings_outside_their_range_are_refused) {
+    std::string error;
+    DelaySettings delay;
+    delay.feedback = 1.5;
+    CHECK(!delay.validate(&error));
+    delay = DelaySettings{};
+    delay.left_ms = 0.0;
+    CHECK(!delay.validate(&error));
+    ReverbSettings reverb;
+    reverb.decay_seconds = 0.0;
+    CHECK(!reverb.validate(&error));
+    reverb = ReverbSettings{};
+    reverb.size = 2.0;
+    CHECK(!reverb.validate(&error));
 }

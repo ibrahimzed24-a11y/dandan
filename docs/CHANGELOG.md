@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.18.2 — delay and reverb
+
+Added:
+
+* `engine/dsp/delay.hpp`: a stereo delay with independent left and right times, a
+  ping-pong mode where the taps cross over so the echoes alternate sides, feedback
+  with a low-pass in the loop for the tape-style darkening, wet/dry, and
+  `synced_ms()` for tempo sync (quarter, eighth, dotted, triplet).
+* A reverb: four delay lines in a feedback network with a Hadamard mix, damping
+  filters, pre-delay, allpass diffusion and a decay setting that is turned into
+  loop gain so the tail length follows the knob. One algorithm, so a room, a hall
+  and a plate differ in size, decay and damping rather than in code paths.
+* Tests: 5 new tests (328 total). The delay's first echo lands exactly at its
+  time with silence before it and the next at half the level on 0.5 feedback; the
+  ping-pong's first echo is on the opposite side; a 3 s reverb tail holds more than
+  four times the energy of a 0.5 s one at 1.5 s and is 60 dB down by its stated
+  decay; damping removes measurable energy.
+* One real bug found and fixed by the ping-pong test: the crossing taps were
+  wired the wrong way round, so a left-hand signal echoed left first.
+
 ## 0.18.1 — dynamics
 
 Added:
