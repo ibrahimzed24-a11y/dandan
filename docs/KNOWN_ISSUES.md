@@ -277,7 +277,9 @@ as working elsewhere in the repository.
     velocity shape, no ratchet probability, and ratchets do not cross steps.
 49. **Step lanes are per step, not per note.** No probability lane per step, no
     per-step gate lane, and ties only extend the note immediately before them.
-50. **Style profiles are not built yet.** The specification's eight profiles
-    (Progressive House, Melodic Techno, Organic House, Deep House, Trance,
-    Psytrance, Ambient, Cinematic and Experimental) are not implemented, so no
-    claim is made that the generators follow any genre.
+50. **The style profiles are a starting point, not a genre model.** Eight
+    profiles exist as generation parameters and they do change the output
+    measurably, but nobody has listened to them and there is no data behind the
+    numbers beyond musical judgement. They set density, range, phrase length,
+    repetition, syncopation, arpeggiator shape, bass movement, swing and drum
+    pulse counts; they do not model arrangement, sound design or mixing.

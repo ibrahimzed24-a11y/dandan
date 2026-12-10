@@ -4,11 +4,11 @@
 
 ```sh
 cmake --build build -j && cd build && ctest --output-on-failure
-./build/genesis_tests              # all 267 tests
+./build/genesis_tests              # all 273 tests
 ./build/genesis_tests scheduler    # one suite
 ```
 
-## Test inventory (267 tests, 26 suites, 0 failures)
+## Test inventory (273 tests, 27 suites, 0 failures)
 
 | Suite | Tests | Covers |
 | --- | --- | --- |
@@ -37,6 +37,7 @@ cmake --build build -j && cd build && ctest --output-on-failure
 | `plugins` | 6 | Format and architecture names parsing both ways; compatibility refused when it cannot be proven (wrong architecture with both sides named, unknown architecture, crashed scan, a failed scan's own reason kept); scan counts of usable and failed plugins; the same plugin scanned twice keeping one entry and the newer version; case-insensitive search with an instruments-only filter; a plugin with no outputs not counting as audio |
 | `session` | 5 | Base64 round trip of binary bytes including NUL and 0xFF, and refusal of malformed text; the mixer restored channel for channel with identical gains and a valid graph; scanned plugins and instance state blobs restored including a crashed plugin's failure text; a project keeping its session while still generating the same music, with a second save producing identical bytes; a broken session refused with a reason and an unknown session key reported as a warning |
 | `arpeggiator_steps` | 9 | As-played keeping the order the notes were given while up sorts them; triplet steps at two thirds of a straight step (24 in a 4/4 bar) and dotted at three halves, checked on note positions; a rest step silent and a tie extending the note before it; a velocity lane replacing the accent rule; a ratchet splitting a step into repeats inside it; step patterns longer than 64 refused and a tie at step 0 refused; determinism of the whole step machinery per seed; the step settings surviving a project round trip with identical bytes; the chromatic scale present, 12 degrees, and snapping as the identity over two octaves |
+| `profiles` | 6 | All eight styles present once and valid, each findable by id; no two profiles carrying the same numbers under different names; applying every profile leaving key, scale, tempo, meter, seed and bar count untouched; ambient and trance generating measurably different note counts from the same seed and project (trance more than twice as many); the same profile applied twice producing identical project bytes; an impossible profile refused with a reason and leaving the project untouched |
 | `milestone` | 5 | The acceptance path: seed → patterns → events → `.mid` → parse back → identical bytes; save/reload/regenerate; seed and key sensitivity |
 
 ## Acceptance criteria from the blueprint (section 5) and where they stand

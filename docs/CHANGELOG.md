@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.13.0 — style profiles
+
+Added:
+
+* `engine/profiles`: eight editable style profiles (Progressive House, Melodic
+  Techno, Organic House, Deep House, Trance, Psytrance, Ambient, Cinematic and
+  Experimental) expressed as generation parameters the engines actually read:
+  density, pitch range, phrase length, motif repetition, variation, syncopation,
+  velocity, step probability, arpeggiator division/gate/octaves/triplets, bass
+  division and density, swing, and Euclidean kick and hat pulse counts.
+* `apply()` writes a profile into a project's engine settings and never touches
+  the key, scale, tempo, meter, seed or bar count. `valid()` refuses a profile
+  the engines would reject, and a refused profile leaves the project untouched.
+* Tests: 6 new tests (273 total, 27 suites), including ambient and trance
+  generating measurably different note counts from the same seed.
+
 ## 0.12.0 — arpeggiator step machinery and the chromatic scale
 
 Added:
