@@ -279,3 +279,166 @@ TEST(instrument, invalid_settings_are_rejected) {
     settings.adsr.sustain = 1.5;
     CHECK(!settings.validate(&error));
 }
+
+TEST(instrument, pitch_bend_retunes_the_note_and_is_smoothed) {
+    Settings settings = sine_settings();
+    settings.adsr.attack = 0.0;
+    settings.filter.cutoff_hz = 18000.0;
+    settings.bend_range_semitones = 2.0;
+    settings.smoothing_seconds = 0.005;
+    Synth synth;
+    synth.prepare(settings);
+    synth.note_on(69, 1.0);   // A4 = 440 Hz
+    std::vector<float> first(2400);
+    std::vector<float> other(48000);
+    synth.render(first.data(), other.data(), static_cast<int>(first.size()));
+    synth.set_pitch_bend(2.0);   // full bend up = two semitones
+    std::vector<float> second(2400);
+    synth.render(second.data(), other.data(), static_cast<int>(second.size()));
+    std::vector<float> settled(24000);
+    std::vector<float> wide(24000);
+    synth.render(settled.data(), wide.data(), static_cast<int>(settled.size()));
+    // Settled, the note is a whole tone above 440 Hz.
+    CHECK_NEAR(measure_frequency(settled, 48000.0, 4800, 21600), 493.88, 2.0);
+    // Smoothed: right after the jump it is still on its way, not already there.
+    const double just_after = measure_frequency(second, 48000.0, 0, 2400);
+    CHECK(just_after > 435.0);
+    CHECK(just_after < 490.0);
+    // And the bend clamps at the configured range: 24 semitones requested, two applied.
+    synth.set_pitch_bend(24.0);
+    std::vector<float> clamped(4800);
+    synth.render(clamped.data(), other.data(), static_cast<int>(clamped.size()));
+    CHECK(synth.pitch_scale() > 1.118 && synth.pitch_scale() < 1.123);
+}
+
+TEST(instrument, the_mod_wheel_adds_vibrato_and_opens_the_filter) {
+    Settings settings = sine_settings();
+    settings.adsr.attack = 0.0;
+    settings.filter.cutoff_hz = 180.0;   // well below the 440 Hz note, so the wheel is audible
+    settings.mod_cutoff_hz = 8000.0;
+    settings.vibrato_depth_semitones = 0.5;
+    Synth synth;
+    synth.prepare(settings);
+    synth.note_on(69, 1.0);
+    std::vector<float> flat(4800);
+    std::vector<float> other(48000);
+    synth.render(flat.data(), other.data(), static_cast<int>(flat.size()));
+    const double quiet_peak = 0.0;
+    (void)quiet_peak;
+    synth.set_mod_wheel(1.0);
+    std::vector<float> wobble(48000);
+    synth.render(wobble.data(), other.data(), static_cast<int>(wobble.size()));
+    // Vibrato: instantaneous frequency wanders either side of the note.
+    double lowest = 1e9;
+    double highest = 0.0;
+    for (int window = 0; window < 8; ++window) {
+        const auto from = static_cast<std::size_t>(window) * 6000;
+        const double measured = measure_frequency(wobble, 48000.0, from, from + 4800);
+        lowest = std::min(lowest, measured);
+        highest = std::max(highest, measured);
+    }
+    CHECK(highest - lowest > 1.0);
+    CHECK(lowest > 425.0);
+    CHECK(highest < 455.0);
+    // And the wheel opens the filter: the same note gets measurably louder.
+    double flat_energy = 0.0;
+    for (const float value : flat) {
+        flat_energy += static_cast<double>(value) * static_cast<double>(value);
+    }
+    double wobble_energy = 0.0;
+    for (const float value : wobble) {
+        wobble_energy += static_cast<double>(value) * static_cast<double>(value);
+    }
+    const double flat_rms = std::sqrt(flat_energy / static_cast<double>(flat.size()));
+    const double wobble_rms = std::sqrt(wobble_energy / static_cast<double>(wobble.size()));
+    CHECK(wobble_rms > flat_rms * 1.2);
+}
+
+TEST(instrument, a_cutoff_jump_does_not_step_the_output) {
+    Settings settings = sine_settings();
+    settings.wave = Waveform::Sine;
+    settings.adsr.attack = 0.0;
+    settings.filter.cutoff_hz = 12000.0;
+    settings.smoothing_seconds = 0.01;
+    Synth synth;
+    synth.prepare(settings);
+    synth.note_on(57, 1.0);   // 220 Hz
+    std::vector<float> before(2400);
+    std::vector<float> other(48000);
+    synth.render(before.data(), other.data(), static_cast<int>(before.size()));
+    synth.set_cutoff_hz(200.0);   // a big jump, the kind a knob makes
+    std::vector<float> after(4800);
+    synth.render(after.data(), other.data(), static_cast<int>(after.size()));
+    // The largest sample-to-sample step stays close to what a 220 Hz sine needs.
+    const double expected_step = 2.0 * 3.14159265358979323846 * 220.0 / 48000.0;
+    double biggest = 0.0;
+    for (std::size_t i = 1; i < after.size(); ++i) {
+        biggest = std::max(biggest, std::fabs(static_cast<double>(after[i] - after[i - 1])));
+    }
+    CHECK(biggest < expected_step * 6.0);
+}
+
+TEST(instrument, every_released_note_is_gone_even_after_bend_and_mod_changes) {
+    Settings settings = sine_settings();
+    settings.max_voices = 16;
+    Synth synth;
+    synth.prepare(settings);
+    float left[128];
+    float right[128];
+    for (int i = 0; i < 24; ++i) {
+        synth.note_on(48 + i, 0.7);
+        synth.set_pitch_bend((i % 5) - 2.0);
+        synth.set_mod_wheel(static_cast<double>(i % 4) / 3.0);
+        synth.render(left, right, 128);
+        if (i % 3 == 0) {
+            synth.note_off(48 + i - 1);
+        }
+    }
+    synth.all_notes_off();
+    for (int block = 0; block < 200; ++block) {
+        synth.render(left, right, 128);
+    }
+    CHECK_EQ(synth.active_voices(), 0);
+    // Nothing left held: the render after release is exact silence, and stays silent.
+    float tail_left[128];
+    float tail_right[128];
+    synth.render(tail_left, tail_right, 128);
+    double peak = 0.0;
+    for (int i = 0; i < 128; ++i) {
+        peak = std::max(peak, std::fabs(static_cast<double>(tail_left[i])));
+    }
+    CHECK(peak < 1e-9);
+    CHECK(synth.stats().note_ons > synth.stats().note_offs);   // stolen voices are not counted as releases
+    CHECK(synth.stats().voices_stolen > 0);
+}
+
+TEST(instrument, the_filter_really_is_a_low_pass) {
+    // This test exists because it was missing: the voice returned the band-pass
+    // output of the state variable filter while the setting was called a low-pass
+    // cutoff, and nothing measured it for several commits.
+    auto rms_at = [](double cutoff_hz, int note) {
+        Settings settings = sine_settings();
+        settings.adsr.attack = 0.0;
+        settings.filter.cutoff_hz = cutoff_hz;
+        settings.filter.resonance = 0.0;
+        Synth synth;
+        synth.prepare(settings);
+        synth.note_on(note, 1.0);
+        std::vector<float> left(24000);
+        std::vector<float> right(24000);
+        synth.render(left.data(), right.data(), 24000);
+        double energy = 0.0;
+        for (std::size_t i = 4800; i < left.size(); ++i) {
+            energy += static_cast<double>(left[i]) * static_cast<double>(left[i]);
+        }
+        return std::sqrt(energy / static_cast<double>(left.size() - 4800));
+    };
+    // A 110 Hz note below the cutoff passes; a 1760 Hz note well above it does not.
+    const double low_note = rms_at(1000.0, 45);
+    const double high_note = rms_at(1000.0, 93);
+    CHECK(low_note > 0.05);
+    CHECK(high_note < low_note * 0.25);
+    // Opening the cutoff lets the high note through.
+    const double high_note_open = rms_at(18000.0, 93);
+    CHECK(high_note_open > high_note * 4.0);
+}

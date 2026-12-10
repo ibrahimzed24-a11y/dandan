@@ -211,3 +211,18 @@ as working elsewhere in the repository.
     compressed formats, and a stereo file is summed to one channel on load.
 30. **The sampler is not wired to the project or the sequence builder.** As with
     the synth, there is no per-track instrument assignment yet.
+
+## Instrument: what the first voice architecture still lacks
+
+31. **One filter, low-pass only.** A single state-variable low-pass per voice.
+    No high-pass, band-pass or notch selection, no 12/24 dB slope choice, no
+    drive and no key tracking yet. (Until 0.9.0 the voice returned this filter's
+    band-pass output while the setting was called a cutoff; a test now measures
+    that a note above the cutoff is attenuated and a note below it is not.)
+32. **Pitch bend and mod wheel are audio-thread setters, not MIDI.** There is no
+    MIDI input, so nothing feeds them yet; a host or the sequencer has to call
+    `set_pitch_bend` / `set_mod_wheel`. Bend is smoothed and clamped to the
+    configured range; the mod wheel adds vibrato and opens the cutoff.
+33. **Smoothing is one-pole and only on bend, mod wheel and cutoff.** Gain,
+    resonance, envelope times and waveform changes still step.
+34. **No aftertouch, no per-note expression.** Velocity is per note-on only.

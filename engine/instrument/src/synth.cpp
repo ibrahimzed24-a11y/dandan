@@ -72,6 +72,28 @@ void Synth::prepare(const Settings& settings) {
     settings_ = settings;
     reset();
     filter_k_ = 2.0 - 2.0 * std::clamp(settings_.filter.resonance, 0.0, 0.95);
+    cutoff_target_ = settings_.filter.cutoff_hz;
+    cutoff_value_ = cutoff_target_;
+    bend_target_ = 0.0;
+    bend_value_ = 0.0;
+    mod_target_ = 0.0;
+    mod_value_ = 0.0;
+    vibrato_phase_ = 0.0;
+    pitch_scale_ = 1.0;
+    const double tau = std::max(1e-6, settings_.smoothing_seconds);
+    smooth_coeff_ = 1.0 - std::exp(-1.0 / (tau * settings_.sample_rate));
+}
+
+void Synth::set_pitch_bend(double semitones) noexcept {
+    bend_target_ = std::clamp(semitones, -settings_.bend_range_semitones, settings_.bend_range_semitones);
+}
+
+void Synth::set_mod_wheel(double value01) noexcept {
+    mod_target_ = std::clamp(value01, 0.0, 1.0);
+}
+
+void Synth::set_cutoff_hz(double hz) noexcept {
+    cutoff_target_ = std::clamp(hz, 20.0, settings_.sample_rate * 0.45);
 }
 
 void Synth::reset() noexcept {
@@ -173,7 +195,9 @@ void Synth::all_notes_off() noexcept {
 
 double Synth::oscillator(Voice& voice) noexcept {
     const double t = voice.phase;
-    const double dt = voice.phase_inc;
+    // Bend and vibrato reach the oscillator as a rate scale, so they retune the
+    // note without restarting it.
+    const double dt = voice.phase_inc * pitch_scale_;
     double value = 0.0;
     switch (settings_.wave) {
         case Waveform::Sine:
@@ -210,7 +234,27 @@ void Synth::render(float* left, float* right, int frames) noexcept {
     if (frames <= 0) {
         return;
     }
+    // Smooth the cutoff once per block, and bend and mod wheel once per sample.
+    const double block_coeff = 1.0 - std::exp(-static_cast<double>(frames) /
+                                             (std::max(1e-6, settings_.smoothing_seconds) * settings_.sample_rate));
+    cutoff_value_ += (cutoff_target_ - cutoff_value_) * block_coeff;
+    double cutoff_base = cutoff_value_ + mod_value_ * settings_.mod_cutoff_hz;
     for (int i = 0; i < frames; ++i) {
+        bend_value_ += (bend_target_ - bend_value_) * smooth_coeff_;
+        mod_value_ += (mod_target_ - mod_value_) * smooth_coeff_;
+        // The wheel moves the cutoff too, so refresh it as the wheel moves rather
+        // than once per block (a block can be 256 frames, long enough to hear the
+        // filter arrive late).
+        if ((i & 31) == 0) {
+            cutoff_base = cutoff_value_ + mod_value_ * settings_.mod_cutoff_hz;
+        }
+        const double vibrato =
+            mod_value_ * settings_.vibrato_depth_semitones * std::sin(2.0 * kPi * vibrato_phase_);
+        pitch_scale_ = std::pow(2.0, (bend_value_ + vibrato) / 12.0);
+        vibrato_phase_ += settings_.vibrato_hz / settings_.sample_rate;
+        if (vibrato_phase_ >= 1.0) {
+            vibrato_phase_ -= 1.0;
+        }
         double mix = 0.0;
         for (int v = 0; v < settings_.max_voices && v < kMaxVoices; ++v) {
             Voice& voice = voices_[v];
@@ -249,7 +293,7 @@ void Synth::render(float* left, float* right, int frames) noexcept {
             }
             const double raw = oscillator(voice);
             // State variable low-pass (Cytomic topology): stable at any cutoff.
-            const double cutoff = std::clamp(settings_.filter.cutoff_hz + settings_.filter.env_amount * voice.level,
+            const double cutoff = std::clamp(cutoff_base + settings_.filter.env_amount * voice.level,
                                              20.0, settings_.sample_rate * 0.45);
             const double g = std::tan(kPi * cutoff / settings_.sample_rate);
             const double a1 = 1.0 / (1.0 + g * (g + filter_k_));
@@ -260,7 +304,8 @@ void Synth::render(float* left, float* right, int frames) noexcept {
             const double v2 = voice.ic2 + a2 * voice.ic1 + a3 * v3;
             voice.ic1 = flush(2.0 * v1 - voice.ic1);
             voice.ic2 = flush(2.0 * v2 - voice.ic2);
-            mix += v1 * voice.level * voice.velocity;
+            // v2 is the low-pass output of this topology; v1 is the band-pass.
+            mix += v2 * voice.level * voice.velocity;
         }
         mix *= settings_.gain;
         // DC blocker, then soft clip. Both keep the output finite and bounded.

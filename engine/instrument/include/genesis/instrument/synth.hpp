@@ -53,6 +53,14 @@ struct Settings {
     double gain = 0.22;       // per voice, before the master
     double master_gain = 1.0;
 
+    // Performance controls. Bend and mod wheel are smoothed, so a jump from a
+    // keyboard, a host or a UI never steps the output.
+    double bend_range_semitones = 2.0;
+    double vibrato_hz = 5.5;
+    double vibrato_depth_semitones = 0.5;   // at full mod wheel
+    double mod_cutoff_hz = 4000.0;          // cutoff opened by a full mod wheel
+    double smoothing_seconds = 0.005;
+
     bool validate(std::string* error) const;
 };
 
@@ -77,6 +85,12 @@ public:
     void note_on(int note, double velocity01) noexcept;
     void note_off(int note) noexcept;
     void all_notes_off() noexcept;
+
+    // Performance controls. Safe to call between blocks; never from inside render.
+    void set_pitch_bend(double semitones) noexcept;
+    void set_mod_wheel(double value01) noexcept;
+    void set_cutoff_hz(double hz) noexcept;
+    double pitch_scale() const noexcept { return pitch_scale_; }
 
     // Adds `frames` samples into the buffer. Allocation free.
     void render(float* left, float* right, int frames) noexcept;
@@ -113,6 +127,15 @@ private:
     std::uint64_t age_counter_ = 0;
     double cutoff_coeff_ = 0.0;
     double filter_k_ = 0.0;
+    double bend_target_ = 0.0;
+    double bend_value_ = 0.0;
+    double mod_target_ = 0.0;
+    double mod_value_ = 0.0;
+    double vibrato_phase_ = 0.0;
+    double cutoff_target_ = 0.0;
+    double cutoff_value_ = 0.0;
+    double smooth_coeff_ = 0.0;
+    double pitch_scale_ = 1.0;
     double dc_blocker_x1_ = 0.0;
     double dc_blocker_y1_ = 0.0;
 };

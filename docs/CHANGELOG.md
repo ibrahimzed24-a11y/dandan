@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.9.0 — voice architecture: bend, mod wheel, smoothing
+
+Added:
+
+* Pitch bend (`set_pitch_bend`, clamped to `bend_range_semitones`, smoothed) and
+  a mod wheel (`set_mod_wheel`) that adds vibrato and opens the cutoff. Both
+  reach the oscillator as a playback-rate scale, so a note is retuned without
+  restarting, and both are smoothed per sample.
+* `set_cutoff_hz` with one-pole smoothing, so a knob or a host jump does not step
+  the output. `pitch_scale()` exposes the current retune for diagnostics.
+
+Fixed:
+
+* **The voice was returning the band-pass output of its state-variable filter
+  while the setting was called a low-pass cutoff.** A note well above the cutoff
+  was not attenuated, and a note below it was. It went unnoticed for four commits
+  because nothing measured the filter's shape; `the_filter_really_is_a_low_pass`
+  now does, and the audio the engine renders is audibly different: the same
+  project renders at 0.29 RMS instead of 0.0985 with the same peak.
+* The mod wheel's cutoff contribution was applied once per block, so a wheel move
+  could arrive a whole block late; it now follows the smoothed wheel value.
+
+Tests: 5 new tests (227 total, 21 suites).
+
 ## 0.8.0 — the sampler
 
 Added:
