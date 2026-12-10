@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.0 — Musical Intelligence Layer
+
+Added:
+
+* `engine/intelligence`: the referee between the melody and the harmony. A
+  strong-beat melody note must be a chord tone of the chord sounding at that
+  tick, unless it is a prepared suspension. `apply()` moves offenders to the
+  nearest chord tone in any octave within a configurable reach and keeps the
+  melody in key; `agrees()` is the independent check the tests use. Reports what
+  it checked, snapped, exempted and could not reach.
+* `engine/project`: `engines.intelligence` settings block, off by default so
+  every existing project still regenerates to the same notes; a five-engine
+  project with the layer on agrees with its own chords (tested).
+* `apps/demo`: `--intelligence` flag.
+* Tests: 9 new tests (167 total, 16 suites), including the integration test that
+  proves melody notes agree with the active chord and a negative test proving the
+  checker fails on a melody that disagrees.
+
 ## 0.2.0 — rhythm, arpeggiator, bassline
 
 Added:

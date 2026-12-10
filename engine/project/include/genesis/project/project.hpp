@@ -14,6 +14,7 @@
 #include "genesis/bassline/bassline.hpp"
 #include "genesis/core/types.hpp"
 #include "genesis/harmony/harmony.hpp"
+#include "genesis/intelligence/intelligence.hpp"
 #include "genesis/melody/melody.hpp"
 #include "genesis/midi/sequence.hpp"
 #include "genesis/pattern/pattern.hpp"
@@ -45,6 +46,7 @@ struct Project {
     rhythm::Settings rhythm;
     arpeggiator::Settings arpeggiator;
     bassline::Settings bassline;
+    intelligence::Settings intelligence;
 
     std::vector<pattern::Pattern> patterns;
 };
@@ -55,6 +57,7 @@ struct GenerationResult {
     pattern::Pattern rhythm;
     pattern::Pattern arpeggio;
     pattern::Pattern bass;
+    intelligence::Report intelligence;
     // Chord spans with their degrees, voicings and positions. The harmony
     // editor needs these, and the demo prints the progression from them rather
     // than guessing the root back out of the notes.

@@ -159,6 +159,15 @@ json::Value bassline_to_json(const bassline::Settings& settings) {
     return out;
 }
 
+json::Value intelligence_to_json(const intelligence::Settings& settings) {
+    Value out = Value::object();
+    out.set("enabled", Value::boolean(settings.enabled));
+    out.set("allow_prepared_suspensions", Value::boolean(settings.allow_prepared_suspensions));
+    out.set("max_snap_semitones", Value::integer(settings.max_snap_semitones));
+    out.set("strong_beats_only", Value::boolean(settings.strong_beats_only));
+    return out;
+}
+
 bool read_int(const Value& object, const char* key, int& out) {
     const Value* member = object.find(key);
     if (member == nullptr || !member->is_number()) {
@@ -308,6 +317,14 @@ GenerationResult generate(const Project& project) {
     result.progression = harmony::generate(project.key, harmony_settings, harmony_rng);
     result.harmony = result.progression.pattern;
 
+    // The Musical Intelligence Layer runs on the melody once the harmony is
+    // known, so a strong-beat melody note agrees with the chord under it. It is
+    // off unless the project turns it on, which keeps older files reproducible.
+    if (project.intelligence.enabled) {
+        result.intelligence = intelligence::apply(result.melody, project.key, result.progression,
+                                                  project.intelligence);
+    }
+
     // Each engine draws from the project seed through its own stream, so the
     // engines are independent: changing the melody cannot move the drums.
     Rng rhythm_rng(project.seed ^ 0x517CC1B727220A95ULL);
@@ -428,6 +445,7 @@ std::string to_json(const Project& project) {
     engines.set("rhythm", rhythm_to_json(project.rhythm));
     engines.set("arpeggiator", arpeggiator_to_json(project.arpeggiator));
     engines.set("bassline", bassline_to_json(project.bassline));
+    engines.set("intelligence", intelligence_to_json(project.intelligence));
     root.set("engines", std::move(engines));
 
     Value patterns = Value::array();
@@ -674,8 +692,20 @@ bool from_json(std::string_view text, Project& out, std::string* error, std::vec
                              "passing_probability", "kick_avoidance", "velocity", "accent", "channel"},
                             "engines.bassline.", warnings);
         }
-        collect_unknown(*engines, {"melody", "harmony", "rhythm", "arpeggiator", "bassline"}, "engines.",
-                        warnings);
+        if (const Value* intelligence = engines->find("intelligence");
+            intelligence != nullptr && intelligence->is_object()) {
+            auto& s = project.intelligence;
+            read_bool(*intelligence, "enabled", s.enabled);
+            read_bool(*intelligence, "allow_prepared_suspensions", s.allow_prepared_suspensions);
+            read_int(*intelligence, "max_snap_semitones", s.max_snap_semitones);
+            read_bool(*intelligence, "strong_beats_only", s.strong_beats_only);
+            collect_unknown(*intelligence,
+                            {"enabled", "allow_prepared_suspensions", "max_snap_semitones",
+                             "strong_beats_only"},
+                            "engines.intelligence.", warnings);
+        }
+        collect_unknown(*engines, {"melody", "harmony", "rhythm", "arpeggiator", "bassline", "intelligence"},
+                        "engines.", warnings);
     }
 
     if (const Value* patterns = root.find("patterns"); patterns != nullptr && patterns->is_array()) {

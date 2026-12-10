@@ -60,12 +60,22 @@ as working elsewhere in the repository.
 
 ## Cross-engine
 
-20. **Engines share the seed, not the musical context.** Melody does not yet
-    look at the chord that is sounding, so a melody note can be a non-chord tone
-    against the harmony. The Musical Intelligence Layer that enforces agreement
-    (with the integration test that proves it) is not built yet.
-21. **The arpeggiator and bassline follow the harmony; the melody does not.**
-    Until item 20 is built, only two of the five engines are chord-aware.
+20. **The Musical Intelligence Layer is opt in.** `engines.intelligence.enabled`
+    defaults to false, so a project written before the layer existed still
+    regenerates to the same notes. Turning it on is what enforces agreement.
+21. **The layer's rule is a starting rule.** A strong-beat melody note must be a
+    chord tone unless it is a prepared suspension (the same pitch as the previous
+    note, resolving down by a step). That is a real rule, not the whole of
+    harmony: there is no counterpoint, no voice-crossing check, no tension curve,
+    and no melodic rewrite beyond moving a pitch by up to `max_snap_semitones`.
+    Off-beat notes are only required to be in the key.
+22. **Snapping can flatten a motif.** A repeated figure that lands on different
+    chords can end up with different pitches, because agreement is decided per
+    note against the chord in force. Motif identity is not preserved by the layer.
+23. **The arpeggiator and bassline are not re-derived after the layer runs.** They
+    follow the progression, which the layer never changes, so they are consistent
+    with the chords; but if a future pass re-voices the harmony, they must be
+    regenerated with it.
 
 ## Scheduler
 

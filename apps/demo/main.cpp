@@ -32,6 +32,7 @@ struct Options {
     int arp_octaves = 2;
     int bass_octave = 2;
     double bass_density = 0.7;
+    bool intelligence = false;
 };
 
 void usage() {
@@ -49,6 +50,7 @@ void usage() {
         "  --arp-octaves N arpeggiator octave span 1..4 (default 2)\n"
         "  --bass-octave N bass register (default 2)\n"
         "  --bass-density F bass density 0..1 (default 0.7)\n"
+        "  --intelligence  make strong-beat melody notes agree with the chord under them\n"
         "  --out DIR       output directory (default .)\n"
         "  --name TEXT     project name\n");
 }
@@ -104,6 +106,8 @@ int main(int argc, char** argv) {
             options.bass_octave = std::atoi(next("--bass-octave"));
         } else if (flag == "--bass-density") {
             options.bass_density = std::strtod(next("--bass-density"), nullptr);
+        } else if (flag == "--intelligence") {
+            options.intelligence = true;
         } else if (flag == "--name") {
             options.name = next("--name");
         } else {
@@ -170,6 +174,7 @@ int main(int argc, char** argv) {
     project.bassline.division = 2;
     project.bassline.syncopation = 0.2;
     project.bassline.kick_avoidance = true;
+    project.intelligence.enabled = options.intelligence;
 
     const auto tonic = genesis::theory::parse_note_name(options.key + "4");
     if (!tonic.has_value()) {
@@ -226,6 +231,7 @@ int main(int argc, char** argv) {
         std::printf("  arpeggio    : %zu notes (%s, %d per beat, %d octaves)\n", project.patterns[3].notes.size(),
                     genesis::arpeggiator::order_name(project.arpeggiator.order).c_str(),
                     project.arpeggiator.division, project.arpeggiator.octaves);
+        std::printf("  intelligence: %s\n", project.intelligence.enabled ? "on (strong beats must be chord tones)" : "off");
         std::printf("  bass        : %zu notes (%d..%d, kick avoidance %s)\n", project.patterns[4].notes.size(),
                     project.patterns[4].lowest_pitch(), project.patterns[4].highest_pitch(),
                     project.bassline.kick_avoidance ? "on" : "off");
