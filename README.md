@@ -22,14 +22,18 @@ Built and verified on Linux x86_64 with GCC 11.4 and CMake 3.22.
 | Project serialisation (versioned JSON, round-trip stable) | Implemented, tested |
 | Melody engine (monophonic) | First slice implemented, tested |
 | Harmony engine (progressions, voice-led voicings) | First slice implemented, tested |
-| Rhythm, arpeggiator, bassline engines | Not started |
+| Rhythm engine (lanes, Euclidean, polymeter, swing, ratchets, ghosts) | First slice implemented, tested |
+| Arpeggiator (up/down/up-down/down-up/random/custom, octaves, gate) | First slice implemented, tested |
+| Bassline engine (chord-root following, in-key passing tones, kick avoidance) | First slice implemented, tested |
+| Musical Intelligence Layer (melody must agree with the active chord) | Not started |
+| Tempo map (tempo changes at bars) | Not started |
 | Musical Intelligence Layer | Not started |
 | Evolution / mutation | Not started |
 | Sampler, modulation, audio engine | Not started |
 | Standalone Studio (iPlug2) | Not started — needs macOS + Xcode |
 | VST3 / AU / CLAP | Not started — needs macOS + Xcode |
 
-133 automated tests across 12 suites, 0 failures. Clean under
+158 automated tests across 15 suites, 0 failures. Clean under
 AddressSanitizer + UndefinedBehaviorSanitizer with leak detection. See
 `docs/QA.md` for the test inventory and `docs/KNOWN_ISSUES.md` for what is
 deliberately unfinished.
@@ -39,7 +43,7 @@ deliberately unfinished.
 ```sh
 cmake -S . -B build
 cmake --build build -j
-cd build && ctest          # 12 suites
+cd build && ctest          # 15 suites
 ./genesis_demo --seed 20261210 --key C --scale natural_minor --bpm 124 --bars 8 --out /tmp/out
 ```
 

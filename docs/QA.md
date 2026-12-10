@@ -4,11 +4,11 @@
 
 ```sh
 cmake --build build -j && cd build && ctest --output-on-failure
-./build/genesis_tests              # all 133 tests
+./build/genesis_tests              # all 158 tests
 ./build/genesis_tests scheduler    # one suite
 ```
 
-## Test inventory (133 tests, 12 suites, 0 failures)
+## Test inventory (158 tests, 15 suites, 0 failures)
 
 | Suite | Tests | Covers |
 | --- | --- | --- |
@@ -22,6 +22,10 @@ cmake --build build -j && cd build && ctest --output-on-failure
 | `writer` | 7 | Header fields, tempo and meter meta, note round trip through an independent parser, determinism, disk write, golden file, multi-track long positions |
 | `rt` | 6 | Zero heap allocations across 2000 process blocks, zero allocations in control calls, trivially copyable event types, SPSC FIFO, two-thread handoff of 200k items in order, MIDI event through the queue |
 | `generators` | 21 | Melody scale compliance over 50 seeds, register, determinism, seed sensitivity, density, contours (ascending/descending/alternating), motif rhythm, humanisation, settings validation; harmony chord grid, explicit progressions, voicing/chord agreement, scale compliance, voice-leading movement, sevenths, determinism, exotic scales |
+| `rhythm` | 8 | Euclidean distributions against the known E(3,8)/E(5,8)/E(8,0) patterns and rotation, full-grid lane step count and placement, swing displacement of odd steps only, accents louder on beat starts, ratchet placement inside the step, polymeter lane looping on its own length, per-seed determinism and seed sensitivity, settings validation |
+| `arpeggiator` | 6 | Order expansions (up, down, up-down, down-up, custom), octave expansion, division and gate arithmetic against the tick grid, probability bounds, per-chord arpeggiation agreeing with the chord in force, settings validation |
+| `bassline` | 5 | Every note in the key and inside the configured register, kick avoidance (only the chord root on beats 1 and 3), density bounds, per-seed determinism, settings validation |
+| `engines` | 7 | Five-engine project validity, note-on/note-off pairing across all five tracks, real `.mid` export parsed back by the independent parser (6 tracks: conductor + 5), identical bytes from the same seed, zero allocations while scheduling the full five-track sequence with no notes left held and no dropped note-offs, project round trip through JSON with identical regenerated notes |
 | `milestone` | 5 | The acceptance path: seed → patterns → events → `.mid` → parse back → identical bytes; save/reload/regenerate; seed and key sensitivity |
 
 ## Acceptance criteria from the blueprint (section 5) and where they stand

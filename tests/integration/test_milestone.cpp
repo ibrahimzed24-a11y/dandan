@@ -85,7 +85,7 @@ TEST(milestone, seed_generates_scale_correct_music_and_a_real_midi_file) {
     regenerate(project);
 
     // 1. The generators produced material.
-    CHECK_EQ(project.patterns.size(), static_cast<std::size_t>(2));
+    CHECK_EQ(project.patterns.size(), static_cast<std::size_t>(5));
     CHECK(project.patterns[0].notes.size() > 8);
     CHECK(project.patterns[1].notes.size() >= 24);
     CHECK_EQ(project.patterns[0].name, std::string("Melody"));
@@ -110,7 +110,11 @@ TEST(milestone, seed_generates_scale_correct_music_and_a_real_midi_file) {
     const midi::MidiSequence sequence = build_sequence(project);
     CHECK(sequence.validate(&error));
     CHECK(error.empty());
-    CHECK_EQ(sequence.note_count(), project.patterns[0].notes.size() + project.patterns[1].notes.size());
+    std::size_t expected_notes = 0;
+    for (const auto& pattern : project.patterns) {
+        expected_notes += pattern.notes.size();
+    }
+    CHECK_EQ(sequence.note_count(), expected_notes);
 
     // 4. Export is deterministic.
     const std::vector<std::uint8_t> first = midi::write_smf(sequence);

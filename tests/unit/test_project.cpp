@@ -71,7 +71,7 @@ TEST(project, regeneration_is_deterministic) {
     Project b = make_project();
     regenerate(a);
     regenerate(b);
-    CHECK_EQ(a.patterns.size(), static_cast<std::size_t>(2));
+    CHECK_EQ(a.patterns.size(), static_cast<std::size_t>(5));
     CHECK_EQ(a.patterns[0].notes.size(), b.patterns[0].notes.size());
     CHECK_EQ(a.patterns[1].notes.size(), b.patterns[1].notes.size());
     for (std::size_t i = 0; i < a.patterns[0].notes.size(); ++i) {

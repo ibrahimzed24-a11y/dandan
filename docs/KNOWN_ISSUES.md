@@ -25,10 +25,53 @@ as working elsewhere in the repository.
 6. **Melody density is a grid share, not a note count.** At density 0.6 roughly
    60% of the sixteenth grid carries a note; it is not a target note count.
 
+## Rhythm engine
+
+11. **Steps are sixteenths only.** A lane's resolution is fixed at a sixteenth
+    note; there is no triplet or tuplet grid, so a swing feel is approximated by
+    displacing every second sixteenth rather than by a true triplet grid.
+12. **A lane plays one pitch.** Lanes carry a single MIDI note, so a melodic
+    percussion lane (toms, congas) needs one lane per pitch. There are no choke
+    groups, so an open hat and a closed hat cannot cut each other off.
+13. **Ghost notes and ratchets consume randomness.** Turning either on shifts
+    the rest of that lane's stream, so the pattern changes beyond the added
+    notes. Determinism per seed still holds; the settings are not independent.
+14. **Swing is per lane and global.** There are no per-lane swing amounts and no
+    groove templates extracted from audio.
+
+## Arpeggiator
+
+15. **One voicing per chord.** The arpeggio walks the voicing the harmony engine
+    chose and does not re-voice across bars, so a long chord span repeats the
+    same shape. There is no latch/hold, no ratchet, and no per-step octave mode.
+16. **Random order is uniform.** No weighting, and no "random except never the
+    same note twice" constraint.
+
+## Bassline
+
+17. **Passing tones are not voice-led.** An off-beat passing note is a random
+    in-key pitch in the register, not a note chosen to lead into the next chord
+    root. Voice-led bass is Musical Intelligence Layer work.
+18. **Kick avoidance does not read the drum lane.** It protects the beat-one and
+    beat-three downbeats of a 4/4 bar by convention. A rhythm lane that puts its
+    kick somewhere else is not consulted, so the two engines can still collide.
+19. **No glide, no length styles, no sub-bass split.** Notes are one fixed gate
+    length per setting.
+
+## Cross-engine
+
+20. **Engines share the seed, not the musical context.** Melody does not yet
+    look at the chord that is sounding, so a melody note can be a non-chord tone
+    against the harmony. The Musical Intelligence Layer that enforces agreement
+    (with the integration test that proves it) is not built yet.
+21. **The arpeggiator and bassline follow the harmony; the melody does not.**
+    Until item 20 is built, only two of the five engines are chord-aware.
+
 ## Scheduler
 
 7. **One tempo per playback.** There is no tempo map, so a piece cannot have
-   tempo changes at specific bars yet. `set_tempo()` re-anchors at the current
+   tempo changes at specific bars yet. This is the next engine-level item after
+   the Musical Intelligence Layer. `set_tempo()` re-anchors at the current
    position and is safe, but it is a global change.
 8. **No time-signature changes during playback.** The meter is fixed per
    pattern and per file.

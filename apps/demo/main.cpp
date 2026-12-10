@@ -26,6 +26,12 @@ struct Options {
     std::string out_dir = ".";
     std::string name = "GENESIS demo";
     double density = 0.55;
+    double swing = 0.12;
+    std::string arp_order = "up_down";
+    int arp_division = 4;
+    int arp_octaves = 2;
+    int bass_octave = 2;
+    double bass_density = 0.7;
 };
 
 void usage() {
@@ -37,6 +43,12 @@ void usage() {
         "  --bpm N         tempo (default 124)\n"
         "  --bars N        length in bars (default 8)\n"
         "  --density F     melody density 0..1 (default 0.55)\n"
+        "  --swing F       drum swing 0..0.75 (default 0.12)\n"
+        "  --arp-order O   up, down, up_down, down_up, random, custom (default up_down)\n"
+        "  --arp-div N     arpeggiator notes per beat (default 4)\n"
+        "  --arp-octaves N arpeggiator octave span 1..4 (default 2)\n"
+        "  --bass-octave N bass register (default 2)\n"
+        "  --bass-density F bass density 0..1 (default 0.7)\n"
         "  --out DIR       output directory (default .)\n"
         "  --name TEXT     project name\n");
 }
@@ -80,6 +92,18 @@ int main(int argc, char** argv) {
             options.density = std::strtod(next("--density"), nullptr);
         } else if (flag == "--out") {
             options.out_dir = next("--out");
+        } else if (flag == "--swing") {
+            options.swing = std::strtod(next("--swing"), nullptr);
+        } else if (flag == "--arp-order") {
+            options.arp_order = next("--arp-order");
+        } else if (flag == "--arp-div") {
+            options.arp_division = std::atoi(next("--arp-div"));
+        } else if (flag == "--arp-octaves") {
+            options.arp_octaves = std::atoi(next("--arp-octaves"));
+        } else if (flag == "--bass-octave") {
+            options.bass_octave = std::atoi(next("--bass-octave"));
+        } else if (flag == "--bass-density") {
+            options.bass_density = std::strtod(next("--bass-density"), nullptr);
         } else if (flag == "--name") {
             options.name = next("--name");
         } else {
@@ -95,7 +119,57 @@ int main(int argc, char** argv) {
     project.bpm = options.bpm;
     project.melody.bars = options.bars;
     project.harmony.bars = options.bars;
+    project.rhythm.bars = options.bars;
+    project.arpeggiator.bars = options.bars;
+    project.bassline.bars = options.bars;
     project.melody.density = options.density;
+
+    // A drum kit: kick and snare on Euclidean distributions, hats on a
+    // probability grid, all on channel 10.
+    project.rhythm.swing = options.swing;
+    genesis::rhythm::Lane kick;
+    kick.name = "Kick";
+    kick.mode = genesis::rhythm::LaneMode::Euclidean;
+    kick.steps = 16;
+    kick.pulses = 4;
+    kick.pitch = 36;
+    kick.velocity = 112;
+    kick.accent = 0.3;
+    genesis::rhythm::Lane snare;
+    snare.name = "Snare";
+    snare.mode = genesis::rhythm::LaneMode::Euclidean;
+    snare.steps = 16;
+    snare.pulses = 3;
+    snare.rotation = 4;
+    snare.pitch = 38;
+    snare.velocity = 100;
+    genesis::rhythm::Lane hat;
+    hat.name = "Hat";
+    hat.mode = genesis::rhythm::LaneMode::Grid;
+    hat.steps = 16;
+    hat.density = 0.55;
+    hat.pitch = 42;
+    hat.velocity = 72;
+    hat.accent = 0.2;
+    hat.ghost_probability = 0.15;
+    project.rhythm.lanes = {kick, snare, hat};
+
+    project.arpeggiator.division = options.arp_division;
+    project.arpeggiator.octaves = options.arp_octaves;
+    project.arpeggiator.gate = 0.45;
+    project.arpeggiator.velocity = 80;
+    if (const auto order = genesis::arpeggiator::parse_order(options.arp_order)) {
+        project.arpeggiator.order = *order;
+    } else {
+        std::fprintf(stderr, "unrecognised arp order '%s'\n", options.arp_order.c_str());
+        return 2;
+    }
+
+    project.bassline.octave = options.bass_octave;
+    project.bassline.density = options.bass_density;
+    project.bassline.division = 2;
+    project.bassline.syncopation = 0.2;
+    project.bassline.kick_avoidance = true;
 
     const auto tonic = genesis::theory::parse_note_name(options.key + "4");
     if (!tonic.has_value()) {
@@ -146,6 +220,16 @@ int main(int argc, char** argv) {
     std::printf("  melody      : %zu notes, %d..%d\n", project.patterns[0].notes.size(),
                 project.patterns[0].lowest_pitch(), project.patterns[0].highest_pitch());
     std::printf("  harmony     : %zu notes\n", project.patterns[1].notes.size());
+    if (project.patterns.size() >= 5) {
+        std::printf("  rhythm      : %zu notes across %zu lanes\n", project.patterns[2].notes.size(),
+                    project.rhythm.lanes.size());
+        std::printf("  arpeggio    : %zu notes (%s, %d per beat, %d octaves)\n", project.patterns[3].notes.size(),
+                    genesis::arpeggiator::order_name(project.arpeggiator.order).c_str(),
+                    project.arpeggiator.division, project.arpeggiator.octaves);
+        std::printf("  bass        : %zu notes (%d..%d, kick avoidance %s)\n", project.patterns[4].notes.size(),
+                    project.patterns[4].lowest_pitch(), project.patterns[4].highest_pitch(),
+                    project.bassline.kick_avoidance ? "on" : "off");
+    }
 
     std::printf("  progression : ");
     for (std::size_t i = 0; i < generated.progression.chords.size(); ++i) {

@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.2.0 — rhythm, arpeggiator, bassline
+
+Added:
+
+* `engine/rhythm`: multi-lane drum generator. Euclidean distributions with
+  rotation, probability grids, per-lane loop length (polymeter), swing, accents,
+  ratchets and ghost notes. A lane's step count is its loop length, so a 12-step
+  lane against a 16-step lane runs against the bar.
+* `engine/arpeggiator`: walks a chord voicing in up, down, up-down, down-up,
+  random or custom order, with octave expansion, note division, gate,
+  probability and accents. Follows a progression chord by chord.
+* `engine/bassline`: chord-root following bass with octave and fifth leaps,
+  in-key passing tones, syncopation, and kick avoidance that keeps every
+  non-root note off the downbeats.
+* `engine/project`: all five engines in the project file (version stays 1; the
+  new `engines.rhythm`, `engines.arpeggiator` and `engines.bassline` blocks are
+  optional, so older files still load), five patterns per project, per-engine
+  RNG streams so one engine's settings cannot move another's notes.
+* `apps/demo`: flags for swing, arp order/division/octaves and bass register and
+  density; prints a line per engine.
+* Tests: 25 new tests (158 total, 15 suites), including a five-engine
+  integration suite that parses the exported file with the independent parser,
+  counts zero allocations while scheduling all five tracks, and checks that no
+  note is left held.
+
 ## 0.1.0 — core engine, first milestone
 
 First working slice of the GENESIS engine, headless, with tests.

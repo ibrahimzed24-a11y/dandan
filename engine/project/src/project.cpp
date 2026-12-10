@@ -87,6 +87,78 @@ json::Value harmony_to_json(const harmony::Settings& settings) {
     return out;
 }
 
+json::Value rhythm_to_json(const rhythm::Settings& settings) {
+    Value out = Value::object();
+    out.set("ppq", Value::integer(settings.ppq));
+    out.set("bars", Value::integer(settings.bars));
+    out.set("beats_per_bar", Value::integer(settings.beats_per_bar));
+    out.set("beat_unit", Value::integer(settings.beat_unit));
+    out.set("swing", Value::number(settings.swing));
+    Value lanes = Value::array();
+    for (const auto& lane : settings.lanes) {
+        Value item = Value::object();
+        item.set("name", Value::string(lane.name));
+        item.set("mode", Value::string(rhythm::lane_mode_name(lane.mode)));
+        item.set("steps", Value::integer(lane.steps));
+        item.set("pulses", Value::integer(lane.pulses));
+        item.set("rotation", Value::integer(lane.rotation));
+        item.set("density", Value::number(lane.density));
+        item.set("pitch", Value::integer(lane.pitch));
+        item.set("channel", Value::integer(lane.channel));
+        item.set("velocity", Value::integer(lane.velocity));
+        item.set("accent", Value::number(lane.accent));
+        item.set("ratchet_probability", Value::number(lane.ratchet_probability));
+        item.set("ghost_probability", Value::number(lane.ghost_probability));
+        item.set("active", Value::boolean(lane.active));
+        lanes.push(std::move(item));
+    }
+    out.set("lanes", std::move(lanes));
+    return out;
+}
+
+json::Value arpeggiator_to_json(const arpeggiator::Settings& settings) {
+    Value out = Value::object();
+    out.set("ppq", Value::integer(settings.ppq));
+    out.set("bars", Value::integer(settings.bars));
+    out.set("beats_per_bar", Value::integer(settings.beats_per_bar));
+    out.set("beat_unit", Value::integer(settings.beat_unit));
+    out.set("order", Value::string(arpeggiator::order_name(settings.order)));
+    out.set("octaves", Value::integer(settings.octaves));
+    out.set("division", Value::integer(settings.division));
+    out.set("gate", Value::number(settings.gate));
+    out.set("note_probability", Value::number(settings.note_probability));
+    out.set("accent", Value::number(settings.accent));
+    out.set("velocity", Value::integer(settings.velocity));
+    out.set("channel", Value::integer(settings.channel));
+    Value custom = Value::array();
+    for (int index : settings.custom_order) {
+        custom.push(Value::integer(index));
+    }
+    out.set("custom_order", std::move(custom));
+    return out;
+}
+
+json::Value bassline_to_json(const bassline::Settings& settings) {
+    Value out = Value::object();
+    out.set("ppq", Value::integer(settings.ppq));
+    out.set("bars", Value::integer(settings.bars));
+    out.set("beats_per_bar", Value::integer(settings.beats_per_bar));
+    out.set("beat_unit", Value::integer(settings.beat_unit));
+    out.set("octave", Value::integer(settings.octave));
+    out.set("division", Value::integer(settings.division));
+    out.set("density", Value::number(settings.density));
+    out.set("gate", Value::number(settings.gate));
+    out.set("syncopation", Value::number(settings.syncopation));
+    out.set("octave_probability", Value::number(settings.octave_probability));
+    out.set("fifth_probability", Value::number(settings.fifth_probability));
+    out.set("passing_probability", Value::number(settings.passing_probability));
+    out.set("kick_avoidance", Value::boolean(settings.kick_avoidance));
+    out.set("velocity", Value::integer(settings.velocity));
+    out.set("accent", Value::number(settings.accent));
+    out.set("channel", Value::integer(settings.channel));
+    return out;
+}
+
 bool read_int(const Value& object, const char* key, int& out) {
     const Value* member = object.find(key);
     if (member == nullptr || !member->is_number()) {
@@ -236,8 +308,34 @@ GenerationResult generate(const Project& project) {
     result.progression = harmony::generate(project.key, harmony_settings, harmony_rng);
     result.harmony = result.progression.pattern;
 
+    // Each engine draws from the project seed through its own stream, so the
+    // engines are independent: changing the melody cannot move the drums.
+    Rng rhythm_rng(project.seed ^ 0x517CC1B727220A95ULL);
+    rhythm::Settings rhythm_settings = project.rhythm;
+    rhythm_settings.ppq = project.ppq;
+    rhythm_settings.beats_per_bar = project.beats_per_bar;
+    rhythm_settings.beat_unit = project.beat_unit;
+    result.rhythm = rhythm::generate(rhythm_settings, rhythm_rng).pattern;
+
+    Rng arp_rng(project.seed ^ 0x2545F4914F6CDD1DULL);
+    arpeggiator::Settings arp_settings = project.arpeggiator;
+    arp_settings.ppq = project.ppq;
+    arp_settings.beats_per_bar = project.beats_per_bar;
+    arp_settings.beat_unit = project.beat_unit;
+    result.arpeggio = arpeggiator::generate_progression(result.progression, arp_settings, arp_rng);
+
+    Rng bass_rng(project.seed ^ 0x9FB21C651E98DF25ULL);
+    bassline::Settings bass_settings = project.bassline;
+    bass_settings.ppq = project.ppq;
+    bass_settings.beats_per_bar = project.beats_per_bar;
+    bass_settings.beat_unit = project.beat_unit;
+    result.bass = bassline::generate(project.key, result.progression, bass_settings, bass_rng);
+
     result.melody.track = 0;
     result.harmony.track = 1;
+    result.rhythm.track = 2;
+    result.arpeggio.track = 3;
+    result.bass.track = 4;
     return result;
 }
 
@@ -245,12 +343,21 @@ void regenerate(Project& project) {
     const GenerationResult generated = generate(project);
     pattern::Pattern melody_pattern = generated.melody;
     pattern::Pattern harmony_pattern = generated.harmony;
+    pattern::Pattern rhythm_pattern = generated.rhythm;
+    pattern::Pattern arp_pattern = generated.arpeggio;
+    pattern::Pattern bass_pattern = generated.bass;
     merge_locked(melody_pattern, project.patterns, 0);
     merge_locked(harmony_pattern, project.patterns, 1);
+    merge_locked(rhythm_pattern, project.patterns, 2);
+    merge_locked(arp_pattern, project.patterns, 3);
+    merge_locked(bass_pattern, project.patterns, 4);
 
     project.patterns.clear();
     project.patterns.push_back(melody_pattern);
     project.patterns.push_back(harmony_pattern);
+    project.patterns.push_back(rhythm_pattern);
+    project.patterns.push_back(arp_pattern);
+    project.patterns.push_back(bass_pattern);
 }
 
 midi::MidiSequence build_sequence(const Project& project) {
@@ -318,6 +425,9 @@ std::string to_json(const Project& project) {
     Value engines = Value::object();
     engines.set("melody", melody_to_json(project.melody));
     engines.set("harmony", harmony_to_json(project.harmony));
+    engines.set("rhythm", rhythm_to_json(project.rhythm));
+    engines.set("arpeggiator", arpeggiator_to_json(project.arpeggiator));
+    engines.set("bassline", bassline_to_json(project.bassline));
     root.set("engines", std::move(engines));
 
     Value patterns = Value::array();
@@ -470,7 +580,102 @@ bool from_json(std::string_view text, Project& out, std::string* error, std::vec
                              "inversion_probability", "channel", "velocity"},
                             "engines.harmony.", warnings);
         }
-        collect_unknown(*engines, {"melody", "harmony"}, "engines.", warnings);
+        if (const Value* rhythm = engines->find("rhythm"); rhythm != nullptr && rhythm->is_object()) {
+            auto& s = project.rhythm;
+            read_int(*rhythm, "ppq", s.ppq);
+            read_int(*rhythm, "bars", s.bars);
+            read_int(*rhythm, "beats_per_bar", s.beats_per_bar);
+            read_int(*rhythm, "beat_unit", s.beat_unit);
+            read_double(*rhythm, "swing", s.swing);
+            if (const Value* lanes = rhythm->find("lanes"); lanes != nullptr && lanes->is_array()) {
+                s.lanes.clear();
+                for (const auto& element : lanes->elements()) {
+                    if (!element.is_object()) {
+                        continue;
+                    }
+                    rhythm::Lane lane;
+                    if (const Value* name = element.find("name"); name != nullptr && name->is_string()) {
+                        lane.name = name->as_string();
+                    }
+                    if (const Value* mode = element.find("mode"); mode != nullptr && mode->is_string()) {
+                        if (mode->as_string() == "euclidean") lane.mode = rhythm::LaneMode::Euclidean;
+                        else if (mode->as_string() == "polyrhythm") lane.mode = rhythm::LaneMode::Polyrhythm;
+                        else lane.mode = rhythm::LaneMode::Grid;
+                    }
+                    read_int(element, "steps", lane.steps);
+                    read_int(element, "pulses", lane.pulses);
+                    read_int(element, "rotation", lane.rotation);
+                    read_double(element, "density", lane.density);
+                    read_int(element, "pitch", lane.pitch);
+                    read_int(element, "channel", lane.channel);
+                    read_int(element, "velocity", lane.velocity);
+                    read_double(element, "accent", lane.accent);
+                    read_double(element, "ratchet_probability", lane.ratchet_probability);
+                    read_double(element, "ghost_probability", lane.ghost_probability);
+                    read_bool(element, "active", lane.active);
+                    s.lanes.push_back(std::move(lane));
+                }
+            }
+            collect_unknown(*rhythm, {"ppq", "bars", "beats_per_bar", "beat_unit", "swing", "lanes"},
+                            "engines.rhythm.", warnings);
+        }
+        if (const Value* arp = engines->find("arpeggiator"); arp != nullptr && arp->is_object()) {
+            auto& s = project.arpeggiator;
+            read_int(*arp, "ppq", s.ppq);
+            read_int(*arp, "bars", s.bars);
+            read_int(*arp, "beats_per_bar", s.beats_per_bar);
+            read_int(*arp, "beat_unit", s.beat_unit);
+            if (const Value* order = arp->find("order"); order != nullptr && order->is_string()) {
+                if (const auto parsed_order = arpeggiator::parse_order(order->as_string())) {
+                    s.order = *parsed_order;
+                } else if (warnings != nullptr) {
+                    warnings->push_back("unknown arpeggiator order '" + order->as_string() + "' ignored");
+                }
+            }
+            read_int(*arp, "octaves", s.octaves);
+            read_int(*arp, "division", s.division);
+            read_double(*arp, "gate", s.gate);
+            read_double(*arp, "note_probability", s.note_probability);
+            read_double(*arp, "accent", s.accent);
+            read_int(*arp, "velocity", s.velocity);
+            read_int(*arp, "channel", s.channel);
+            if (const Value* custom = arp->find("custom_order"); custom != nullptr && custom->is_array()) {
+                s.custom_order.clear();
+                for (const auto& element : custom->elements()) {
+                    s.custom_order.push_back(element.as_int());
+                }
+            }
+            collect_unknown(*arp,
+                            {"ppq", "bars", "beats_per_bar", "beat_unit", "order", "octaves", "division",
+                             "gate", "note_probability", "accent", "velocity", "channel", "custom_order"},
+                            "engines.arpeggiator.", warnings);
+        }
+        if (const Value* bass = engines->find("bassline"); bass != nullptr && bass->is_object()) {
+            auto& s = project.bassline;
+            read_int(*bass, "ppq", s.ppq);
+            read_int(*bass, "bars", s.bars);
+            read_int(*bass, "beats_per_bar", s.beats_per_bar);
+            read_int(*bass, "beat_unit", s.beat_unit);
+            read_int(*bass, "octave", s.octave);
+            read_int(*bass, "division", s.division);
+            read_double(*bass, "density", s.density);
+            read_double(*bass, "gate", s.gate);
+            read_double(*bass, "syncopation", s.syncopation);
+            read_double(*bass, "octave_probability", s.octave_probability);
+            read_double(*bass, "fifth_probability", s.fifth_probability);
+            read_double(*bass, "passing_probability", s.passing_probability);
+            read_bool(*bass, "kick_avoidance", s.kick_avoidance);
+            read_int(*bass, "velocity", s.velocity);
+            read_double(*bass, "accent", s.accent);
+            read_int(*bass, "channel", s.channel);
+            collect_unknown(*bass,
+                            {"ppq", "bars", "beats_per_bar", "beat_unit", "octave", "division", "density",
+                             "gate", "syncopation", "octave_probability", "fifth_probability",
+                             "passing_probability", "kick_avoidance", "velocity", "accent", "channel"},
+                            "engines.bassline.", warnings);
+        }
+        collect_unknown(*engines, {"melody", "harmony", "rhythm", "arpeggiator", "bassline"}, "engines.",
+                        warnings);
     }
 
     if (const Value* patterns = root.find("patterns"); patterns != nullptr && patterns->is_array()) {

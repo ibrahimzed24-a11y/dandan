@@ -10,11 +10,14 @@
 // reported to the caller as warnings rather than silently dropped.
 #pragma once
 
+#include "genesis/arpeggiator/arpeggiator.hpp"
+#include "genesis/bassline/bassline.hpp"
 #include "genesis/core/types.hpp"
 #include "genesis/harmony/harmony.hpp"
 #include "genesis/melody/melody.hpp"
 #include "genesis/midi/sequence.hpp"
 #include "genesis/pattern/pattern.hpp"
+#include "genesis/rhythm/rhythm.hpp"
 #include "genesis/theory/key.hpp"
 
 #include <cstdint>
@@ -39,6 +42,9 @@ struct Project {
 
     melody::Settings melody;
     harmony::Settings harmony;
+    rhythm::Settings rhythm;
+    arpeggiator::Settings arpeggiator;
+    bassline::Settings bassline;
 
     std::vector<pattern::Pattern> patterns;
 };
@@ -46,6 +52,9 @@ struct Project {
 struct GenerationResult {
     pattern::Pattern melody;
     pattern::Pattern harmony;
+    pattern::Pattern rhythm;
+    pattern::Pattern arpeggio;
+    pattern::Pattern bass;
     // Chord spans with their degrees, voicings and positions. The harmony
     // editor needs these, and the demo prints the progression from them rather
     // than guessing the root back out of the notes.
