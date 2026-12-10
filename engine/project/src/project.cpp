@@ -1,5 +1,6 @@
 #include "genesis/project/project.hpp"
 
+#include "genesis/evolution/evolution.hpp"
 #include "genesis/project/json.hpp"
 
 #include <algorithm>
@@ -530,6 +531,83 @@ void regenerate(Project& project) {
     project.patterns.push_back(arp_pattern);
     project.patterns.push_back(bass_pattern);
     project.patterns.push_back(drum_pattern);
+}
+
+std::string engine_name(Engine engine) {
+    switch (engine) {
+        case Engine::Melody: return "melody";
+        case Engine::Harmony: return "harmony";
+        case Engine::Rhythm: return "rhythm";
+        case Engine::Arpeggio: return "arpeggio";
+        case Engine::Bassline: return "bassline";
+        case Engine::Drums: return "drums";
+    }
+    return "unknown";
+}
+
+int engine_pattern_index(Engine engine) {
+    return static_cast<int>(engine);
+}
+
+Candidate candidate_for(const Project& project, Engine engine, std::uint64_t seed_offset) {
+    // The candidate is what that engine would produce with the seed moved on. A
+    // copy of the project, not the project itself: a proposal must not change
+    // anything until it is kept.
+    Project scratch = project;
+    scratch.seed = project.seed + seed_offset;
+    const GenerationResult generated = generate(scratch);
+    Candidate candidate;
+    candidate.engine = engine;
+    candidate.seed_offset = seed_offset;
+    switch (engine) {
+        case Engine::Melody: candidate.pattern = generated.melody; break;
+        case Engine::Harmony: candidate.pattern = generated.harmony; break;
+        case Engine::Rhythm: candidate.pattern = generated.rhythm; break;
+        case Engine::Arpeggio: candidate.pattern = generated.arpeggio; break;
+        case Engine::Bassline: candidate.pattern = generated.bass; break;
+        case Engine::Drums:
+            candidate.pattern = generated.drums.to_pattern();
+            candidate.pattern.name = "Drums";
+            break;
+    }
+    // Keep the identity the pattern already had, so a kept candidate does not
+    // rename or re-track the part it replaces.
+    const int index = engine_pattern_index(engine);
+    if (index >= 0 && index < static_cast<int>(project.patterns.size())) {
+        candidate.pattern.name = project.patterns[static_cast<std::size_t>(index)].name;
+        candidate.pattern.track = project.patterns[static_cast<std::size_t>(index)].track;
+    }
+    return candidate;
+}
+
+Comparison compare_patterns(const pattern::Pattern& a, const pattern::Pattern& b) {
+    const evolution::Comparison measured = evolution::compare(a, b);
+    Comparison out;
+    out.notes_a = static_cast<int>(a.note_count());
+    out.notes_b = static_cast<int>(b.note_count());
+    out.distance = measured.score;
+    out.identical = measured.score <= 0.0 && a.note_count() == b.note_count();
+    return out;
+}
+
+void keep(Project& project, const Candidate& candidate) {
+    const int index = engine_pattern_index(candidate.engine);
+    if (index < 0 || index >= static_cast<int>(project.patterns.size())) {
+        return;
+    }
+    pattern::Pattern placed = candidate.pattern;
+    // The locked notes the user kept stay: that is what locking means.
+    merge_locked(placed, project.patterns, index);
+    project.patterns[static_cast<std::size_t>(index)] = std::move(placed);
+}
+
+bool regenerate_engine(Project& project, Engine engine, std::uint64_t seed_offset) {
+    const int index = engine_pattern_index(engine);
+    if (index < 0 || index >= static_cast<int>(project.patterns.size())) {
+        return false;
+    }
+    keep(project, candidate_for(project, engine, seed_offset));
+    return true;
 }
 
 midi::MidiSequence build_sequence(const Project& project) {

@@ -85,6 +85,43 @@ GenerationResult generate(const Project& project);
 // overlaps a locked note is dropped, so motif locking survives regeneration.
 void regenerate(Project& project);
 
+// Which engine's pattern an A/B or a single-track regeneration works on. The
+// index is the pattern's position in Project::patterns.
+enum class Engine { Melody = 0, Harmony, Rhythm, Arpeggio, Bassline, Drums };
+
+std::string engine_name(Engine engine);
+int engine_pattern_index(Engine engine);
+
+// One candidate for one engine: the pattern that engine would produce with the
+// project's settings and the seed moved by `seed_offset`. Deterministic, and it
+// does not touch the project - a candidate is only a proposal until `keep`.
+struct Candidate {
+    Engine engine = Engine::Melody;
+    std::uint64_t seed_offset = 0;
+    pattern::Pattern pattern;
+};
+
+Candidate candidate_for(const Project& project, Engine engine, std::uint64_t seed_offset);
+
+// How two patterns differ: note counts and the evolution engine's own distance,
+// so "is B better" has a number behind it rather than a feeling.
+struct Comparison {
+    int notes_a = 0;
+    int notes_b = 0;
+    double distance = 0.0;      // 0 = identical, 1 = as different as the metric gets
+    bool identical = false;
+};
+
+Comparison compare_patterns(const pattern::Pattern& a, const pattern::Pattern& b);
+
+// Replaces one engine's pattern with a candidate, keeping the locked notes that
+// were already in that pattern. Every other pattern is left exactly as it was.
+void keep(Project& project, const Candidate& candidate);
+
+// Regenerates one engine only, which is the per-track regenerate that locking is
+// for. Returns false when the engine is not one this build has.
+bool regenerate_engine(Project& project, Engine engine, std::uint64_t seed_offset);
+
 // Compiled, paired MIDI events for the project's patterns.
 midi::MidiSequence build_sequence(const Project& project);
 

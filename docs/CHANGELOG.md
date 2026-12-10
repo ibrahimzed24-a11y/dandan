@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.19.12 — A/B candidates and per-track regeneration
+
+Added:
+
+* `project::candidate_for`, `compare_patterns`, `keep` and `regenerate_engine`: one
+  engine's pattern gets a second version generated from the seed moved by an
+  offset, a distance between the two taken from the evolution engine's own metric,
+  and a way to keep one. A candidate changes nothing until it is kept, and keeping
+  one leaves the other five patterns byte-identical while preserving the locked
+  notes that were already there.
+* `project::Engine`, `engine_name` and `engine_pattern_index`, so "the bassline"
+  is a named thing rather than an index somebody has to remember.
+* Tests: 5 new tests (375 total, 33 suites).
+
+Still open and named in item 55: nothing calls these yet - no interface, and the
+command-line demo has no A/B mode.
+
 ## 0.19.11 — a kit from WAV files, and the renderer playing one
 
 Added:
