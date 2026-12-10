@@ -194,3 +194,20 @@ as working elsewhere in the repository.
 25. **Voice stealing is oldest-voice-first.** A note dropped or stolen is counted
     in `Stats`, but there is no release-priority stealing, so a long pad can lose
     a voice to a short note.
+
+## Sampler
+
+26. **One sample per voice, no key zones or velocity layers.** Every note reads
+    the same recording, transposed by interval, so a wide range thins out: an
+    octave up plays the recording twice as fast and an octave down twice as slow.
+    There is no multisampling, no round robin and no velocity switching.
+27. **Linear interpolation only.** Playback between samples is a straight line, so
+    pitching a sample far up adds aliasing and dulls the top. No cubic or sinc
+    interpolation, no oversampled playback.
+28. **Loop points live in the Sample, not the project.** `read_wav_mono` reads a
+    WAV but cannot read loop metadata from it, so a loop is set in code and is
+    not saved with a project.
+29. **16-bit PCM WAV only, mono after downmix.** No float files, no AIFF, no
+    compressed formats, and a stereo file is summed to one channel on load.
+30. **The sampler is not wired to the project or the sequence builder.** As with
+    the synth, there is no per-track instrument assignment yet.

@@ -4,11 +4,11 @@
 
 ```sh
 cmake --build build -j && cd build && ctest --output-on-failure
-./build/genesis_tests              # all 212 tests
+./build/genesis_tests              # all 222 tests
 ./build/genesis_tests scheduler    # one suite
 ```
 
-## Test inventory (212 tests, 20 suites, 0 failures)
+## Test inventory (222 tests, 21 suites, 0 failures)
 
 | Suite | Tests | Covers |
 | --- | --- | --- |
@@ -31,6 +31,7 @@ cmake --build build -j && cd build && ctest --output-on-failure
 | `evolution` | 10 | Mutation changes unlocked notes and keeps them in key, locked notes survive 12 passes of mutation plus removal and addition, the lock can be turned off, per-seed determinism and seed sensitivity, removal and addition moving the note count the right way, the distance metric reading identical patterns as zero and a transposed one as different, a four-section evolve producing a 32-bar timeline whose sections line up, distance from the seed section growing as sections pass, settings validation, and a repeated section staying untouched |
 | `modulation` | 16 | Sine shape at quarter points, bar-synced rate repeating on the bar, square producing only two levels and saw rising within a cycle, sample-and-hold deterministic per seed and holding inside a cycle, step sequences holding and wrapping and smoothing, a macro with a mapped output range, the automation track carrying valid CC values that never repeat and never go backwards, automation only added to a sequence when a CC route exists, eight invalid settings refused, and modulation being a function of the tick rather than of call order |
 | `instrument` | 9 | A4 rendered and measured back at 440 Hz (±1 Hz) through the sine, saw, square and triangle oscillators; output finite and bounded for every waveform at extreme envelope settings; the step across a note boundary stays under a click threshold while the body of the note is louder; the tail decays to exact zeros with no subnormal floats; zero heap allocations inside the render loop across a full sequence; polyphony capped with oldest-voice stealing and no queued notes, note-off for an unknown note ignored, `all_notes_off` silent; envelope rising over attack and falling over release measured on the rendered samples; WAV header fields read back from disk (channels, rate, bit depth, frame count, data size); ten invalid settings refused |
+| `sampler` | 10 | Equal-temperament playback rates for unison, octave up, octave down and a semitone, plus a 24 kHz recording played in a 48 kHz engine measured back at 440 Hz; a played note at the root measured at 440 Hz and an octave up at 880 Hz; a one-shot stopping at the end of the recording while the note is still held; a looped 0.25 s sample held for two seconds still at 440 Hz with no step at the loop wrap; attack rising, sustain holding and release falling to exact silence; zero heap allocations in the render loop; polyphony capped at the configured voice count with released voices stolen first; a WAV written by the engine read back sample-identical within 16-bit quantisation; a four-note sequence rendering with 4 note-ons, 4 note-offs, finite output and no subnormals; invalid samples and seven invalid settings refused |
 | `milestone` | 5 | The acceptance path: seed → patterns → events → `.mid` → parse back → identical bytes; save/reload/regenerate; seed and key sensitivity |
 
 ## Acceptance criteria from the blueprint (section 5) and where they stand
@@ -46,7 +47,8 @@ cmake --build build -j && cd build && ctest --output-on-failure
 | State restoration | Tested: project reload plus regeneration reproduces the original file |
 | Real-time safety | Tested: zero allocations in `process()`; bounded active-note table; zero allocations in the instrument render loop |
 | Audio output | Tested by measurement: fundamental frequency of a known note, no click at note boundaries, exact silence in the tail, no denormals, finite bounded output, allocation-free render. Not heard by ear. |
-| Host synchronisation, plugin automation, sampler, UI | Not applicable yet — those layers do not exist |
+| Sample playback | Tested by measurement: interval maths, pitch read back from the rendered samples, loop wrap, one-shot end, envelope, allocation-free render. One sample at a time per voice, no multisampling, no key zones. |
+| Host synchronisation, plugin automation, UI | Not applicable yet — those layers do not exist |
 
 ## Extra verification beyond the C++ tests
 
@@ -78,7 +80,7 @@ change, which is the point.
 * Any DAW, host, plugin format or audio device.
 * How the instrument sounds. Spectral content and boundaries are measured; taste
   is not a test.
-* The sampler, reverb, delay, oversampling and per-voice filter envelopes, which
-  do not exist.
+* Reverb, delay, oversampling, per-voice filter envelopes, multisampled or
+  velocity-layered sample sets, which do not exist.
 * Polyphony in the melody engine, tension curves, per-note probability.
 * Long-running stability beyond the block counts in the tests.

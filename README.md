@@ -30,7 +30,7 @@ Built and verified on Linux x86_64 with GCC 11.4 and CMake 3.22.
 | Modulation (LFOs, step and random sources, macros, routing, CC output, rate sync) | First slice implemented, tested; melody density, bass density and arp gate are modulated, the rest is CC only |
 | Tempo map (tempo changes at bars, sample-exact placement) | Implemented, tested |
 | Built-in instrument (polyphonic synth, ADSR, filter, offline WAV render) | Implemented, tested, allocation-free render loop |
-| Sampler | Not started |
+| Sampler (mono sample, root note, interval playback, loop, ADSR, WAV read) | Implemented, tested, allocation-free render loop |
 | Standalone Studio (iPlug2) | Not started — needs macOS + Xcode |
 | VST3 / AU / CLAP | Not started — needs macOS + Xcode |
 
@@ -44,13 +44,14 @@ Built and verified on Linux x86_64 with GCC 11.4 and CMake 3.22.
   good is an open question and needs a listener.
 * No audio device, no real-time audio callback, no plugin host. Rendering is
   offline and to disk only.
-* No sampler, no reverb, no delay, no oversampling, no per-voice filter envelope
-  beyond the shared one. One synth voice type, mono output duplicated to stereo.
+* No reverb, no delay, no oversampling, no per-voice filter envelope beyond the
+  shared one. Two voice types only (a subtractive synth and a one-sample sampler),
+  mono output duplicated to stereo.
 * No macOS or Windows build. Built and tested on Linux x86_64 only.
 * Not a finished product: `docs/KNOWN_ISSUES.md` lists every known gap, including
   the parts of each engine that are deliberately unfinished.
 
-212 automated tests across 20 suites, 0 failures. Clean under
+222 automated tests across 21 suites, 0 failures. Clean under
 AddressSanitizer + UndefinedBehaviorSanitizer with leak detection. See
 `docs/QA.md` for the test inventory and `docs/KNOWN_ISSUES.md` for what is
 deliberately unfinished.
@@ -60,7 +61,7 @@ deliberately unfinished.
 ```sh
 cmake -S . -B build
 cmake --build build -j
-cd build && ctest          # 20 suites
+cd build && ctest          # 21 suites
 ./genesis_demo --seed 20261210 --key C --scale natural_minor --bpm 124 --bars 8 --out /tmp/out
 ```
 
@@ -91,6 +92,7 @@ engine/midi/          events, compilation, scheduler, SMF writer
 engine/melody/        melody generator
 engine/harmony/       harmony generator
 engine/instrument/    built-in synth and offline WAV render
+engine/sampler/       one-sample player with interval playback and looping
 engine/project/       JSON, project file, generation orchestration
 apps/demo/            command line driver (no UI)
 tests/                unit, midi, integration, golden files

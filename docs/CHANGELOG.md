@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.8.0 — the sampler
+
+Added:
+
+* `engine/sampler`: a one-sample player. A `Sample` is mono float audio plus the
+  note it was recorded at; a note plays it at the rate its interval implies, with
+  optional loop points, ADSR, and a fixed voice array with released voices stolen
+  first. `read_wav_mono()` loads a 16-bit PCM WAV (stereo downmixed);
+  `render_sequence()` renders a whole sequence offline using the same WAV writer
+  as the synth.
+* Same real-time rules as the synth: no allocation, no locks, no file access in
+  `render()`, proven by the allocation counter.
+* Tests: 10 new tests (222 total, 21 suites), including the playback rate for a
+  24 kHz recording measured back at 440 Hz and a looped sample held for two
+  seconds without a step at the wrap.
+* Docs: README status, QA inventory and a new known-issues section with the five
+  sampler gaps.
+
 ## 0.7.0 — the built-in instrument (audio, at last)
 
 Added:
