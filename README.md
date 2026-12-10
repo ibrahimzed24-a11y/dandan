@@ -29,7 +29,7 @@ Built and verified on Linux x86_64 with GCC 11.4 and CMake 3.22.
 | Evolution engine (mutation, locks, sections, A/B distance) | First slice implemented, tested |
 | Modulation (LFOs, step and random sources, macros, routing, CC output, rate sync) | First slice implemented, tested; melody density, bass density and arp gate are modulated, the rest is CC only |
 | Tempo map (tempo changes at bars, sample-exact placement) | Implemented, tested |
-| Built-in instrument (synth, ADSR, filter, offline render) | Not started |
+| Built-in instrument (polyphonic synth, ADSR, filter, offline WAV render) | Implemented, tested, allocation-free render loop |
 | Sampler | Not started |
 | Standalone Studio (iPlug2) | Not started — needs macOS + Xcode |
 | VST3 / AU / CLAP | Not started — needs macOS + Xcode |
@@ -38,14 +38,19 @@ Built and verified on Linux x86_64 with GCC 11.4 and CMake 3.22.
 
 * No UI and no plugin shell (VST3, AU, CLAP, standalone). Those need macOS with
   Xcode and cannot be built or verified in this environment.
-* No audio. Nothing here has been heard by ear: there is no instrument and no
-  renderer, so every claim in this README is a claim about structure, timing and
-  determinism that the tests check, not about how the music sounds.
+* No one has heard this by ear. The built-in instrument renders to a WAV file and
+  every claim about it is a measurement (fundamental frequency, click at note
+  boundaries, denormals, allocation count, spectral content). Whether it sounds
+  good is an open question and needs a listener.
+* No audio device, no real-time audio callback, no plugin host. Rendering is
+  offline and to disk only.
+* No sampler, no reverb, no delay, no oversampling, no per-voice filter envelope
+  beyond the shared one. One synth voice type, mono output duplicated to stereo.
 * No macOS or Windows build. Built and tested on Linux x86_64 only.
 * Not a finished product: `docs/KNOWN_ISSUES.md` lists every known gap, including
   the parts of each engine that are deliberately unfinished.
 
-203 automated tests across 19 suites, 0 failures. Clean under
+212 automated tests across 20 suites, 0 failures. Clean under
 AddressSanitizer + UndefinedBehaviorSanitizer with leak detection. See
 `docs/QA.md` for the test inventory and `docs/KNOWN_ISSUES.md` for what is
 deliberately unfinished.
@@ -55,8 +60,15 @@ deliberately unfinished.
 ```sh
 cmake -S . -B build
 cmake --build build -j
-cd build && ctest          # 19 suites
+cd build && ctest          # 20 suites
 ./genesis_demo --seed 20261210 --key C --scale natural_minor --bpm 124 --bars 8 --out /tmp/out
+```
+
+Render the engine's own audio (no external renderer, no DAW):
+
+```sh
+./build/genesis_render --seed 20261210 --bpm 124 --bars 8 --out /tmp/out
+# /tmp/out/genesis-instrument.wav plus tonal and drum stems
 ```
 
 `genesis_demo` writes `/tmp/out/genesis-demo.mid` and
@@ -78,6 +90,7 @@ engine/pattern/       pattern and note model
 engine/midi/          events, compilation, scheduler, SMF writer
 engine/melody/        melody generator
 engine/harmony/       harmony generator
+engine/instrument/    built-in synth and offline WAV render
 engine/project/       JSON, project file, generation orchestration
 apps/demo/            command line driver (no UI)
 tests/                unit, midi, integration, golden files

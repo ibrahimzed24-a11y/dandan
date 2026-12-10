@@ -159,9 +159,38 @@ as working elsewhere in the repository.
 15. **Only Linux x86_64 has been compiled and run.** No macOS or Windows build
     exists; the UI and plugin work needs macOS with Xcode and has not been
     started.
-16. **No audio.** There is no synthesizer, no sample playback, no audio callback
-    in this build. The scheduler produces events; nothing renders sound yet.
+16. **Audio is offline and unheard.** `engine/instrument` renders scheduled
+    events to a WAV file; there is no audio device, no real-time callback and no
+    plugin host in this build. Everything claimed about the sound is a
+    measurement, not a listener's judgement (see the instrument section below).
 17. **`ffmpeg`/`ffprobe` cannot read Standard MIDI Files**, so they are not a
     verification path. Verification is done by two independent parsers
     (`tests/support/smf_parse.hpp`, `tools/verify_midi.py`) and a golden byte
     file. No DAW was available to open the exported file.
+
+## Built-in instrument
+
+18. **One oscillator and one filter, no per-voice filter envelope.** A voice is a
+    waveform (sine, saw, square, triangle, noise) through a linear ADSR and a
+    state-variable low-pass whose cutoff offset is shared from the settings, not
+    modulated per note. No pitch envelope, no pulse width, no unison, no
+    detune, no oscillator drift.
+19. **Mono signal, stereo file.** The render is one channel duplicated to both
+    sides. There is no panning, no stereo width and no per-track routing.
+20. **No anti-alias oversampling.** A saw or square at high pitch aliases; the
+    filter reduces but does not remove it. This is audible in principle and
+    measured only as "output stays finite and bounded".
+21. **Soft clip colours the top.** The demo render drives the mix into `tanh`
+    before writing, so loud material is compressed rather than clipped. The WAV
+    the demo writes is not a flat rendering of the raw mix; the raw peak is
+    printed before the drive.
+22. **No effects.** No reverb, delay, chorus or EQ. A dry synth is what exists.
+23. **16-bit PCM only.** `write_wav` writes 16-bit stereo; no 24-bit, no float
+    files, no RF64 for very long renders.
+24. **The instrument is not wired to a project by default.** `genesis_render`
+    splits the sequence into a tonal part and a channel-10 drum part by hand and
+    mixes them. There is no per-track instrument assignment in the project file
+    yet, so an instrument setting is not saved with a project.
+25. **Voice stealing is oldest-voice-first.** A note dropped or stolen is counted
+    in `Stats`, but there is no release-priority stealing, so a long pad can lose
+    a voice to a short note.

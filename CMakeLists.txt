@@ -40,6 +40,7 @@ add_library(genesis_core STATIC
     engine/intelligence/src/intelligence.cpp
     engine/evolution/src/evolution.cpp
     engine/modulation/src/modulation.cpp
+    engine/instrument/src/synth.cpp
     engine/project/src/json.cpp
     engine/project/src/project.cpp
 )
@@ -57,6 +58,7 @@ target_include_directories(genesis_core PUBLIC
     engine/intelligence/include
     engine/evolution/include
     engine/modulation/include
+    engine/instrument/include
     engine/project/include
 )
 
@@ -74,6 +76,9 @@ target_link_libraries(genesis_demo PRIVATE genesis_core)
 
 add_executable(genesis_evolution apps/evolution_demo/main.cpp)
 target_link_libraries(genesis_evolution PRIVATE genesis_core)
+
+add_executable(genesis_render apps/render_demo/main.cpp)
+target_link_libraries(genesis_render PRIVATE genesis_core)
 
 # Test sources are globbed so a new test file is picked up without editing this
 # file; CONFIGURE_DEPENDS re-runs CMake when the set changes.
@@ -98,6 +103,6 @@ target_link_libraries(genesis_make_golden PRIVATE genesis_core)
 
 enable_testing()
 add_test(NAME all COMMAND genesis_tests)
-foreach(suite rng theory pattern json project sequence scheduler writer rt tempo_map generators rhythm arpeggiator bassline engines intelligence evolution modulation milestone)
+foreach(suite rng theory pattern json project sequence scheduler writer rt tempo_map generators rhythm arpeggiator bassline engines intelligence evolution modulation instrument milestone)
     add_test(NAME ${suite} COMMAND genesis_tests ${suite})
 endforeach()

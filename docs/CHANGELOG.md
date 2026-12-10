@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.7.0 — the built-in instrument (audio, at last)
+
+Added:
+
+* `engine/instrument`: a polyphonic synthesiser that renders scheduled events to
+  audio offline. Five waveforms (sine, saw, square, triangle, noise), linear ADSR,
+  a Cytomic-style state-variable low-pass with optional envelope offset, a DC
+  blocker, and oldest-voice stealing in a fixed voice array. `render_sequence()`
+  turns a `MidiSequence` into float stereo at the settings' sample rate;
+  `write_wav()` writes 16-bit PCM with the standard library only.
+* Real-time rules in the render loop: no allocation, no locks, no file access,
+  bounded loops. Tested with the allocation counter, not asserted.
+* `measure_frequency()`: fundamental frequency from positive zero crossings, so
+  the tests can prove a known note renders at its own pitch instead of assuming
+  it.
+* `apps/render_demo` (`genesis_render`): renders the five-engine project through
+  the instrument, splits tonal and channel-10 percussion parts, mixes them with a
+  `tanh` soft clip, writes the mix and both stems, and prints its own
+  measurements including a solo A4 measured back through the same envelope and
+  filter.
+* Tests: 9 new tests (212 total, 20 suites).
+* Docs: README status and "what this is not" rewritten (audio exists, nobody has
+  heard it by ear), QA inventory and audio acceptance row, five new known issues
+  covering the instrument's limits.
+
 ## 0.6.1 — modulation in the project and in the generators
 
 Added:
