@@ -89,7 +89,12 @@ void lfo_from_json(const Value& object, voice::LfoSettings& lfo) {
 
 }  // namespace
 
-Value voice_to_json(const voice::PolySettings& settings, const std::string& preset_name) {
+Value voice_parts_to_json(const std::vector<Project::PartVoice>& parts);
+void voice_parts_from_json(const Value& array, std::vector<Project::PartVoice>& out,
+                           std::vector<std::string>* warnings);
+
+Value voice_to_json(const voice::PolySettings& settings, const std::string& preset_name,
+                    const std::vector<Project::PartVoice>& parts) {
     const voice::VoiceSettings& v = settings.voice;
 
     Value stack = Value::object();
@@ -146,18 +151,60 @@ Value voice_to_json(const voice::PolySettings& settings, const std::string& pres
     object.set("lfo1", lfo_to_json(v.lfo1));
     object.set("lfo2", lfo_to_json(v.lfo2));
     object.set("matrix", std::move(matrix));
+    object.set("parts", voice_parts_to_json(parts));
     return object;
 }
 
+Value voice_parts_to_json(const std::vector<Project::PartVoice>& parts) {
+    Value array = Value::array();
+    for (const auto& part : parts) {
+        Value entry = Value::object();
+        entry.set("part", Value::string(part.part));
+        entry.set("preset", Value::string(part.preset));
+        entry.set("settings", voice_to_json(part.settings, part.preset));
+        array.push(std::move(entry));
+    }
+    return array;
+}
+
+void voice_parts_from_json(const Value& array, std::vector<Project::PartVoice>& out,
+                           std::vector<std::string>* warnings) {
+    out.clear();
+    if (!array.is_array()) {
+        if (warnings != nullptr) warnings->push_back("voice.parts is not an array and was ignored");
+        return;
+    }
+    int index = 0;
+    for (const Value& entry : array.elements()) {
+        const std::string prefix = "voice.parts[" + std::to_string(index) + "].";
+        ++index;
+        if (!entry.is_object()) {
+            if (warnings != nullptr) warnings->push_back(prefix + " is not an object and was ignored");
+            continue;
+        }
+        collect_unknown(entry, {"part", "preset", "settings"}, prefix, warnings);
+        Project::PartVoice part;
+        read_string(entry, "part", part.part);
+        read_string(entry, "preset", part.preset);
+        if (const Value* settings = entry.find("settings"); settings != nullptr && settings->is_object()) {
+            std::string preset_name = part.preset;
+            voice_from_json(*settings, part.settings, preset_name, warnings);
+            if (part.preset.empty()) part.preset = preset_name;
+        }
+        if (part.part.empty()) continue;
+        out.push_back(std::move(part));
+    }
+}
+
 bool voice_from_json(const Value& object, voice::PolySettings& out, std::string& preset_name,
-                     std::vector<std::string>* warnings) {
+                     std::vector<std::string>* warnings, std::vector<Project::PartVoice>* parts_out) {
     if (!object.is_object()) {
         if (warnings != nullptr) warnings->push_back("voice is not an object and was ignored");
         return true;
     }
     collect_unknown(object,
                     {"preset", "table", "max_voices", "stealing", "stack", "amp_envelope", "filter_envelope", "filter",
-                     "lfo1", "lfo2", "matrix"},
+                     "lfo1", "lfo2", "matrix", "parts"},
                     "voice.", warnings);
 
     // A preset name seeds the settings; anything stored explicitly then wins, so a
@@ -263,6 +310,14 @@ bool voice_from_json(const Value& object, voice::PolySettings& out, std::string&
             }
             read_double(entry, "depth", route.depth);
             v.matrix.add_route(route, nullptr);
+        }
+    }
+
+    if (parts_out != nullptr) {
+        if (const Value* parts = object.find("parts"); parts != nullptr) {
+            voice_parts_from_json(*parts, *parts_out, warnings);
+        } else {
+            parts_out->clear();
         }
     }
     return true;

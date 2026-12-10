@@ -707,7 +707,7 @@ std::string to_json(const Project& project) {
     }
     root.set("patterns", std::move(patterns));
     root.set("session", session_to_json(project.session));
-    root.set("voice", voice_to_json(project.voice, project.voice_preset));
+    root.set("voice", voice_to_json(project.voice, project.voice_preset, project.voice_parts));
 
     return root.dump(2) + "\n";
 }
@@ -1176,13 +1176,21 @@ bool from_json(std::string_view text, Project& out, std::string* error, std::vec
     }
 
     if (const Value* voice_object = root.find("voice"); voice_object != nullptr) {
-        if (!voice_from_json(*voice_object, project.voice, project.voice_preset, warnings)) {
+        if (!voice_from_json(*voice_object, project.voice, project.voice_preset, warnings,
+                             &project.voice_parts)) {
             return false;
         }
     }
 
     out = std::move(project);
     return true;
+}
+
+const voice::PolySettings& Project::voice_for_part(const std::string& part_name) const {
+    for (const auto& part : voice_parts) {
+        if (part.part == part_name) return part.settings;
+    }
+    return voice;
 }
 
 bool save_project(const Project& project, const std::string& path, std::string* error) {

@@ -68,6 +68,20 @@ struct Project {
     // from a tweaked preset reopens as the tweak.
     voice::PolySettings voice;
     std::string voice_preset = "init";
+
+    // A preset per part. The voice above is the default; an entry here says "the
+    // bass is played with this". Kept in a vector so the order in the file is the
+    // order the parts were written, which is what keeps a round trip byte-identical.
+    struct PartVoice {
+        std::string part;
+        std::string preset;
+        voice::PolySettings settings;
+    };
+    std::vector<PartVoice> voice_parts;
+
+    // The settings a part plays with: its own entry if it has one, the default voice
+    // otherwise.
+    const voice::PolySettings& voice_for_part(const std::string& part_name) const;
 };
 
 struct GenerationResult {
@@ -144,9 +158,11 @@ std::string to_json(const Project& project);
 
 // The voice half of a project file. Exposed so a command line can print or check a
 // voice without writing a whole project.
-json::Value voice_to_json(const voice::PolySettings& settings, const std::string& preset_name);
+json::Value voice_to_json(const voice::PolySettings& settings, const std::string& preset_name,
+                          const std::vector<Project::PartVoice>& parts = {});
 bool voice_from_json(const json::Value& object, voice::PolySettings& out, std::string& preset_name,
-                     std::vector<std::string>* warnings);
+                     std::vector<std::string>* warnings,
+                     std::vector<Project::PartVoice>* parts_out = nullptr);
 bool from_json(std::string_view text, Project& out, std::string* error,
                std::vector<std::string>* warnings = nullptr);
 

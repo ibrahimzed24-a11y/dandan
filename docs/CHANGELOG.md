@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.19.22 — A voice for each part, saved with the project
+
+The project file now holds `voice.parts`: one entry per part, with the part name, the
+preset name and the part's full voice settings. `Project::voice_for_part(name)` returns
+that part's settings and falls back to the project voice when a part has no entry of
+its own, so a project can say "this bass is acid_bass and this arp is pluck" instead of
+leaving that in the command line that rendered it.
+
+`genesis_render` now writes the voice it actually played into the project it saves -
+the project voice plus the four part voices (bass, arp, melody, harmony) - so the
+session on disk describes the audio next to it rather than a default voice.
+
+2 new tests (454 total, 41 suites): four part voices round-tripping through a project
+file byte for byte, and a part with no voice of its own falling back to the project
+voice while a named part keeps its own.
+
+`genesis_osc --dump-json DIR` now writes the six presets and the per-part mapping as
+JSON next to the WAVs, so the settings behind a render can be read without a build.
+
+The rendered groove is unchanged: the master WAV is byte for byte the one the render
+path produced before this change, and the reopen check still reports a max sample
+difference of 0.000000000.
+
 ## 0.19.21 — The render path: a groove is now the new voice
 
 Added `voice::render_sequence`, an offline render of a MIDI sequence through the voice

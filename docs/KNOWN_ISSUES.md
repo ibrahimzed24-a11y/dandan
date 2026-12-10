@@ -470,9 +470,12 @@ as working elsewhere in the repository.
     There is also no glide or portamento between notes and no aftertouch; the only
     per-voice random value is the one drawn at note-on.
 
-83. **The per-part presets are a mapping in the renderer, not a project field.** A
-    project file holds one voice; the renderer picks bass, arp, melody and harmony
-    presets from `--bass-preset`, `--arp-preset` and `--voice`. So a project cannot
-    yet say "this bass is acid_bass and this arp is pluck" - that lives in the command
-    line that rendered it. Saving a voice per part is the next thing the project
-    format needs.
+83. **A project records a voice per part, but nothing renders from that record yet.**
+    The project file now holds `voice.parts` - part name, preset name and the full
+    settings for each - and `Project::voice_for_part` returns a part's settings or
+    falls back to the project voice. What is not true: the mapping is written by
+    `genesis_render` from its own command line (`--bass-preset`, `--arp-preset`,
+    `--voice`) and no engine or tool reads it back to render, so a project says what
+    each part plays without yet being the thing that decides it. A part voice also
+    carries its wavetable by name, so an imported table would reopen on the wrong
+    one (73).

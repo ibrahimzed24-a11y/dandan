@@ -749,6 +749,19 @@ int main(int argc, char** argv) {
     // for sample.
     project.session.sample_rate = tonal.sample_rate;
     project.session.mixer = master_mix;
+    // The voice that actually played is saved with the session, and so is the
+    // per-part mapping: a project that reopened with a different sound than it
+    // rendered would be a project that lies about itself.
+    project.voice = voice_settings;
+    project.voice_preset = chosen_preset.name;
+    project.voice_parts.clear();
+    for (const auto& entry : part_voices) {
+        genesis::project::Project::PartVoice part;
+        part.part = entry.part;
+        part.preset = entry.preset;
+        part.settings = entry.settings;
+        project.voice_parts.push_back(std::move(part));
+    }
     if (arp_channel >= 0) {
         project.session.automation.add_lane(arp_lane);
     }

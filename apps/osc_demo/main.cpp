@@ -10,12 +10,14 @@
 #include "genesis/instrument/synth.hpp"
 #include "genesis/oscillator/oscillator.hpp"
 #include "genesis/voice/polyphony.hpp"
+#include "genesis/project/project.hpp"
 #include "genesis/voice/preset.hpp"
 #include "genesis/voice/voice.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <fstream>
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -394,12 +396,74 @@ bool render_presets(const std::string& path, Summary* summary, std::string* orde
 
 }  // namespace
 
+namespace {
+
+// The JSON the design page reads: every preset in full, and the mapping the renderer
+// uses to decide which preset plays which part. Written here rather than by hand so
+// the page always shows what the engine actually has.
+bool dump_json(const std::string& dir) {
+    genesis::json::Value presets = genesis::json::Value::array();
+    for (const std::string& name : genesis::voice::preset_names()) {
+        genesis::voice::VoicePreset preset;
+        if (!genesis::voice::find_preset(name, &preset)) return false;
+        genesis::json::Value entry = genesis::json::Value::object();
+        entry.set("name", genesis::json::Value::string(preset.name));
+        entry.set("description", genesis::json::Value::string(preset.description));
+        entry.set("settings", genesis::project::voice_to_json(preset.settings, preset.name));
+        presets.push(std::move(entry));
+    }
+    genesis::json::Value preset_root = genesis::json::Value::object();
+    preset_root.set("format", genesis::json::Value::string("genesis.voice-presets"));
+    preset_root.set("version", genesis::json::Value::integer(1));
+    preset_root.set("source", genesis::json::Value::string("engine/voice/src/preset.cpp"));
+    preset_root.set("presets", std::move(presets));
+
+    genesis::json::Value mapping = genesis::json::Value::object();
+    mapping.set("Bass", genesis::json::Value::string("acid_bass"));
+    mapping.set("Arp", genesis::json::Value::string("pluck"));
+    mapping.set("Melody", genesis::json::Value::string("warm_pad"));
+    mapping.set("Harmony", genesis::json::Value::string("warm_pad"));
+    mapping.set("Drums", genesis::json::Value::string("engine/instrument (noise or a WAV kit)"));
+
+    genesis::json::Value parts_root = genesis::json::Value::object();
+    parts_root.set("format", genesis::json::Value::string("genesis.voice-parts"));
+    parts_root.set("version", genesis::json::Value::integer(1));
+    parts_root.set("mapping", std::move(mapping));
+    parts_root.set("flags", [] {
+        genesis::json::Value flags = genesis::json::Value::object();
+        flags.set("--voice", genesis::json::Value::string("melody and harmony preset"));
+        flags.set("--bass-preset", genesis::json::Value::string("bass preset"));
+        flags.set("--arp-preset", genesis::json::Value::string("arp preset"));
+        return flags;
+    }());
+    parts_root.set("note", genesis::json::Value::string(
+        "the drums are still rendered by engine/instrument; the mapping is a renderer flag set, not a project field"));
+
+    const std::string presets_path = dir + "/genesis-voice-presets.json";
+    const std::string parts_path = dir + "/genesis-voice-parts.json";
+    std::ofstream presets_file(presets_path, std::ios::binary | std::ios::trunc);
+    std::ofstream parts_file(parts_path, std::ios::binary | std::ios::trunc);
+    if (!presets_file || !parts_file) {
+        std::fprintf(stderr, "cannot write into %s\n", dir.c_str());
+        return false;
+    }
+    presets_file << preset_root.dump(2) << "\n";
+    parts_file << parts_root.dump(2) << "\n";
+    std::printf("json   : %s, %s\n", presets_path.c_str(), parts_path.c_str());
+    return true;
+}
+
+}  // namespace
+
 int main(int argc, char** argv) {
     std::string out_dir = ".";
+    std::string dump_dir;
     for (int i = 1; i < argc; ++i) {
         const std::string argument = argv[i];
         if (argument == "--out" && i + 1 < argc) {
             out_dir = argv[++i];
+        } else if (argument == "--dump-json" && i + 1 < argc) {
+            dump_dir = argv[++i];
         } else if (argument == "--help" || argument == "-h") {
             std::printf("genesis_osc [--out DIR]\nRenders three WAVs and prints the measurements behind them.\n");
             return 0;
@@ -408,6 +472,9 @@ int main(int argc, char** argv) {
             return 2;
         }
     }
+
+    if (!dump_dir.empty() && !dump_json(dump_dir)) return 1;
+    if (!dump_dir.empty() && out_dir == ".") return 0;   // json only, unless an --out was given too
 
     Summary scan_summary;
     Summary analog_summary;
