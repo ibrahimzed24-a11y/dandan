@@ -107,3 +107,87 @@ TEST(tempo_map, an_empty_map_converts_nothing_and_clears_cleanly) {
     CHECK(map.empty());
     CHECK_EQ(map.point_count(), 0);
 }
+
+// ---- ramps: tempo moving in a straight line instead of stepping ----
+
+namespace {
+
+// Numeric check of the same integral, so the closed form is tested against something
+// that shares no algebra with it.
+double numeric_seconds(Tick from, Tick to, double bpm_a, double bpm_b, int steps) {
+    double total = 0.0;
+    const double span = static_cast<double>(to - from);
+    const double slope = (bpm_b - bpm_a) / span;
+    for (int i = 0; i < steps; ++i) {
+        const double mid = static_cast<double>(from) + span * (static_cast<double>(i) + 0.5) / steps;
+        const double bpm = bpm_a + slope * (mid - static_cast<double>(from));
+        total += (span / steps) * (60.0 / (bpm * static_cast<double>(kPpq)));
+    }
+    return total;
+}
+
+}  // namespace
+
+TEST(tempo_map, a_ramp_moves_the_tempo_between_its_points) {
+    TempoMap map;
+    std::string error;
+    TempoPoint a{0, 120.0, true};
+    TempoPoint b{4 * kPpq, 60.0, false};
+    CHECK(map.set({a, b}, &error));
+    CHECK(error.empty());
+    CHECK_NEAR(map.bpm_for(0.0), 120.0, 1e-12);
+    CHECK_NEAR(map.bpm_for(4.0 * kPpq), 60.0, 1e-12);
+    CHECK_NEAR(map.bpm_for(2.0 * kPpq), 90.0, 1e-12);   // halfway in ticks, halfway in bpm
+    CHECK_NEAR(map.bpm_for(1.0 * kPpq), 105.0, 1e-12);
+    // The ramp is monotonic, so a later tick is never faster than an earlier one.
+    CHECK(map.bpm_for(3.0 * kPpq) < map.bpm_for(2.0 * kPpq));
+}
+
+TEST(tempo_map, a_ramp_integrates_to_the_same_time_as_a_numeric_sum) {
+    TempoMap map;
+    std::string error;
+    CHECK(map.set({{0, 120.0, true}, {4 * kPpq, 60.0, false}}, &error));
+    const double exact = map.samples_at(4 * kPpq, kPpq, kRate);
+    const double numeric = numeric_seconds(0, 4 * kPpq, 120.0, 60.0, 200000) * kRate;
+    CHECK_NEAR(exact, numeric, 0.05);
+    // And the ramp is slower than holding 120 and faster than holding 60 throughout.
+    CHECK(exact > map.samples_at(4 * kPpq, kPpq, kRate) * 0.0);   // sanity: positive
+    const double as_fast = 4.0 * kPpq * (60.0 / (120.0 * kPpq)) * kRate;
+    const double as_slow = 4.0 * kPpq * (60.0 / (60.0 * kPpq)) * kRate;
+    CHECK(exact > as_fast);
+    CHECK(exact < as_slow);
+}
+
+TEST(tempo_map, a_ramp_with_equal_ends_is_exactly_a_hold) {
+    TempoMap ramped;
+    TempoMap held;
+    std::string error;
+    CHECK(ramped.set({{0, 100.0, true}, {8 * kPpq, 100.0, false}}, &error));
+    CHECK(held.set({{0, 100.0}, {8 * kPpq, 100.0}}, &error));
+    for (Tick tick = 0; tick <= 8 * kPpq; tick += kPpq) {
+        CHECK_NEAR(ramped.samples_at(tick, kPpq, kRate), held.samples_at(tick, kPpq, kRate), 1e-6);
+    }
+}
+
+TEST(tempo_map, tick_at_inverts_the_ramp) {
+    TempoMap map;
+    std::string error;
+    CHECK(map.set({{0, 90.0, true}, {8 * kPpq, 150.0, false}}, &error));
+    for (int beat = 0; beat <= 32; ++beat) {
+        const double tick = static_cast<double>(beat) * kPpq / 4.0;
+        const double samples = map.samples_for(tick, kPpq, kRate);
+        CHECK_NEAR(map.tick_at(samples, kPpq, kRate), tick, 1e-6);
+    }
+    // Past the last point the ramp's final tempo holds.
+    CHECK_NEAR(map.bpm_for(20 * kPpq), 150.0, 1e-12);
+}
+
+TEST(tempo_map, a_ramp_on_the_last_point_is_refused) {
+    TempoMap map;
+    std::string error;
+    CHECK(!map.set({{0, 120.0, true}}, &error));
+    CHECK(error.find("ramp") != std::string::npos);
+    error.clear();
+    CHECK(map.set({{0, 120.0, false}, {4 * kPpq, 60.0, true}, {8 * kPpq, 90.0, false}}, &error));
+    CHECK(error.empty());
+}

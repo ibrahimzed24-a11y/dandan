@@ -125,13 +125,16 @@ as working elsewhere in the repository.
 
 ## Scheduler
 
-7. **Tempo maps are exact, but tempo changes are only per tick.** The scheduler
-   integrates a `TempoMap`, splits a block at every tempo change and places each
-   event from the map, so an event in a block that straddles a change is within
-   one sample (tested at a 61.7 bpm change mid-block). What is still missing is
-   smooth ramps: a tempo change is a step at a tick, not a curve between two
-   points. `set_tempo()` re-anchors at the current
-   position and is safe, but it is a global change.
+7. **Tempo maps are exact, ramps included, but a project still stores one tempo.**
+   The scheduler integrates a `TempoMap`, splits a block at every tempo change and
+   places each event from the map, so an event in a block that straddles a change is
+   within one sample (tested at a 61.7 bpm change mid-block). A segment can now ramp
+   instead of stepping, and the conversion is closed form rather than approximated. What
+   is still missing is the way in: the project file stores a single bpm, so a saved piece
+   cannot carry a tempo map or a ramp, and no render or export path builds one. The ramp
+   exists in the engine and in the tests, not in anything the user can save yet.
+   `set_tempo()` re-anchors at the current position and is safe, but it is a global
+   change.
 8. **No time-signature changes during playback.** The meter is fixed per
    pattern and per file.
 9. **Loop points are in ticks, not host transport.** Host sync arrives with the

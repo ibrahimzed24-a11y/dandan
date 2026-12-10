@@ -93,6 +93,6 @@ see `docs/KNOWN_ISSUES.md` item 7 for what a tempo map still is not).
 
 1. The melody taking its register window from the context (`register_for()`),
    with a test that the notes stay inside the window the context handed out.
-2. Smooth tempo ramps in the scheduler, so a tempo change can be a curve between
-   two points rather than a step at a tick.
+2. A tempo map, ramps included, in the project file and the export path, so a saved
+   piece can carry one (the ramp itself is built and tested in the engine).
 3. Phase 4: evolution, which the pattern model's lock flag already anticipates.

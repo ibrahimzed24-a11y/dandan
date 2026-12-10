@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.19.30 — Tempo ramps in the tempo map
+
+`TempoPoint` gained a `ramp` flag: with it set, the tempo moves in a straight line from that
+point's bpm to the next point's bpm across the segment instead of stepping at the point. The
+tempo is linear in ticks, not in seconds, so the time across a ramp is the integral of
+60/(bpm*ppq) over a straight line, which is a logarithm; `samples_for()` and `tick_at()`
+compute it in closed form, so the conversion is exact in both directions rather than
+approximated. `bpm_for()` answers a fractional tick inside a ramp. A ramp on the last point
+is refused, and a ramp whose ends are equal is exactly a hold, which the tests check against
+a non-ramped map at every bar.
+
+Measured: a map ramping 120 to 60 across four bars of 4/4 at ppq 960 puts the end of bar 4
+at 11.09 s, against 8.0 s holding 120 throughout and 16.0 s holding 60 throughout, and the
+closed form agrees with a 200 000-step numeric sum of the same integral to within 0.05
+samples at 48 kHz. In the
+scheduler a four-bar sequence over that ramp places every note-on within 1 sample of the
+map's own answer, and the gap between consecutive bars grows every bar (a step at a bar line
+would jump once instead).
+
+6 new tests (492 total, 43 suites).
+
 ## 0.19.29 — The density curve reaches the drum engine
 
 `drums::generate` takes an optional per-bar density multiplier, the same shape the bassline

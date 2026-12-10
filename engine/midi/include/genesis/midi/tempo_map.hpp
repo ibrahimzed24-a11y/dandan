@@ -19,6 +19,10 @@ namespace genesis::midi {
 struct TempoPoint {
     Tick tick = 0;
     double bpm = 120.0;
+    // When true, the tempo moves in a straight line from this point's bpm to the next
+    // point's bpm across the segment, instead of stepping at this point. A ramp on the
+    // last point has nothing to ramp to and is refused.
+    bool ramp = false;
 };
 
 class TempoMap {
@@ -36,6 +40,8 @@ public:
     const TempoPoint& point(int index) const noexcept { return points_[index]; }
 
     double bpm_at(Tick tick) const noexcept;
+    // The tempo at a fractional tick, interpolating inside a ramp segment.
+    double bpm_for(double tick) const noexcept;
 
     // Samples elapsed from tick 0 to `tick` at the given resolution and rate.
     double samples_at(Tick tick, int ppq, double sample_rate) const noexcept;

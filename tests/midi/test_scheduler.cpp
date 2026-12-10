@@ -496,6 +496,66 @@ TEST(scheduler, a_tempo_map_places_events_by_integrated_time) {
     }
 }
 
+TEST(scheduler, a_ramping_tempo_map_places_events_where_the_integral_says) {
+    using namespace genesis::midi;
+    pattern::Pattern pattern;
+    pattern.bars = 4;
+    for (int i = 0; i < 4; ++i) {
+        pattern::Note note;
+        note.start = static_cast<Tick>(i) * 4 * 960;   // one note per bar
+        note.duration = 960;
+        note.pitch = 60 + i;
+        note.velocity = 90;
+        note.channel = 1;
+        pattern.add(note);
+    }
+    MidiSequence sequence;
+    sequence.ppq = pattern.ppq;
+    sequence.bpm = 120.0;
+    CompileOptions options;
+    options.ppq = pattern.ppq;
+    options.track = 0;
+    sequence.tracks.push_back(compile_pattern(pattern, options));
+
+    // The tempo ramps from 120 down to 60 across the whole four bars instead of
+    // stepping at a bar line, so every bar is a little slower than the one before it.
+    TempoMap map;
+    std::string error;
+    CHECK(map.set({{0, 120.0, true}, {4 * 4 * 960, 60.0, false}}, &error));
+
+    MidiScheduler scheduler;
+    scheduler.prepare(48000.0, 512);
+    scheduler.set_sequence(sequence);
+    scheduler.set_tempo_map(map);
+    scheduler.play(0);
+
+    ScheduledEvent buffer[512];
+    std::vector<SampleTime> ons;
+    const int blocks = static_cast<int>(48000.0 * 30.0 / 512.0);
+    for (int i = 0; i < blocks; ++i) {
+        const int n = scheduler.process(512, buffer, 512);
+        for (int j = 0; j < n; ++j) {
+            if (is_note_on(buffer[j].event)) {
+                ons.push_back(buffer[j].event.sample);
+            }
+        }
+    }
+    CHECK_EQ(ons.size(), static_cast<std::size_t>(4));
+    for (std::size_t i = 0; i < ons.size(); ++i) {
+        const Tick tick = static_cast<Tick>(i) * 4 * 960;
+        const double expected = map.samples_at(tick, 960, 48000.0);
+        CHECK_NEAR(static_cast<double>(ons[i]), expected, 1.0);
+    }
+    // Each gap is longer than the one before it, which is what a ramp does and a step
+    // at bar 2 would not: the gaps grow instead of jumping once.
+    CHECK(ons.size() >= 4);
+    const double gap1 = static_cast<double>(ons[1] - ons[0]);
+    const double gap2 = static_cast<double>(ons[2] - ons[1]);
+    const double gap3 = static_cast<double>(ons[3] - ons[2]);
+    CHECK(gap2 > gap1);
+    CHECK(gap3 > gap2);
+}
+
 TEST(scheduler, setting_a_single_tempo_replaces_the_map) {
     using namespace genesis::midi;
     TempoMap map;

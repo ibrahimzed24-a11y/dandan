@@ -4,11 +4,11 @@
 
 ```sh
 cmake --build build -j && cd build && ctest --output-on-failure
-./build/genesis_tests              # all 486 tests
+./build/genesis_tests              # all 492 tests
 ./build/genesis_tests scheduler    # one suite
 ```
 
-## Test inventory (486 tests, 43 suites, 0 failures)
+## Test inventory (492 tests, 43 suites, 0 failures)
 
 | Suite | Tests | Covers |
 | --- | --- | --- |
@@ -18,8 +18,8 @@ cmake --build build -j && cd build && ctest --output-on-failure
 | `json` | 9 | Scalars, nesting, number-literal round trip, 64-bit seed integrity, member order, escapes and unicode, eight malformed inputs |
 | `project` | 12 | Byte-identical JSON round trip, large seed, determinism, seed sensitivity, save/load/regenerate, version refusal, foreign-file refusal, unknown-key warnings, locked-note preservation, sequence build |
 | `sequence` | 10 | Pairing, ordering (note-off first), duration agreement, clipping, broken-pair detection, append, flatten, channel override, empty case |
-| `scheduler` | 17 | Sample accuracy (±1 sample at 22050), every event once, note pairing, stop/seek/loop flush, tempo change, drift over 2000 blocks, active-table overflow, small buffers, pattern swap mid-playback, guards |
-| `tempo_map` | 7 | Constant map against plain tempo maths, segment integration across a tempo change, tick/sample round trip through three segments, monotonicity and continuity at a change, next-change lookup, six invalid maps, empty map behaviour |
+| `scheduler` | 18 | Sample accuracy (±1 sample at 22050), every event once, note pairing, stop/seek/loop flush, tempo change, drift over 2000 blocks, active-table overflow, small buffers, pattern swap mid-playback, guards |
+| `tempo_map` | 12 | Constant map against plain tempo maths, segment integration across a tempo change, tick/sample round trip through three segments, monotonicity and continuity at a change, next-change lookup, six invalid maps, empty map behaviour |
 | `writer` | 7 | Header fields, tempo and meter meta, note round trip through an independent parser, determinism, disk write, golden file, multi-track long positions |
 | `rt` | 6 | Zero heap allocations across 2000 process blocks, zero allocations in control calls, trivially copyable event types, SPSC FIFO, two-thread handoff of 200k items in order, MIDI event through the queue |
 | `generators` | 21 | Melody scale compliance over 50 seeds, register, determinism, seed sensitivity, density, contours (ascending/descending/alternating), motif rhythm, humanisation, settings validation; harmony chord grid, explicit progressions, voicing/chord agreement, scale compliance, voice-leading movement, sevenths, determinism, exotic scales |
