@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.19.8 — the renderer saves and reopens its own session
+
+Added:
+
+* `genesis_render` writes `<prefix>.genesis` containing the session it just
+  rendered, loads it back, renders again from the reloaded session and prints the
+  largest sample difference. On the groove render that difference is 0.000000000:
+  the audio from the reopened project is the audio that was written.
+* A test of the same guarantee (357 total): a project with a high-pass, a
+  compressor, a master limiter, a master fader and an automation lane, saved,
+  reloaded and rendered again, matching the pre-save render to 1e-12.
+
 ## 0.19.7 — effect settings in the project file
 
 Added:

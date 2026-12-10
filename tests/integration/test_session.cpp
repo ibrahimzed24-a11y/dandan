@@ -1,10 +1,12 @@
 // The session half of a project file: mixer, scanned plugins and plugin
 // instances, saved and read back without losing anything.
 #include "genesis/project/project.hpp"
+#include "genesis/mixer/processor.hpp"
 #include "genesis/project/session.hpp"
 #include "harness.hpp"
 
 #include <cmath>
+#include <cstdio>
 
 #include <string>
 #include <vector>
@@ -460,4 +462,123 @@ TEST(session, an_effect_state_naming_an_effect_this_build_lacks_is_refused) {
     std::vector<std::string> warnings;
     CHECK(!session_from_json(broken, restored, &error, &warnings));
     CHECK(error.find("spectral_shimmer") != std::string::npos);
+}
+
+TEST(session, a_project_renders_the_same_audio_after_a_save_and_reload) {
+    // The point of the whole session format, checked the only way that means
+    // anything: save the board, load it, render from the reloaded session, and
+    // compare the audio to the render that was made before the save.
+    project::Project original;
+    original.seed = 20261210;
+    original.session.sample_rate = 48000.0;
+    mixer::Mixer& board = original.session.mixer;
+    mixer::Channel lead;
+    lead.name = "lead";
+    mixer::Channel bus;
+    bus.name = "bus";
+    bus.kind = mixer::ChannelKind::Bus;
+    CHECK_EQ(board.add_channel(lead), 0);
+    CHECK_EQ(board.add_channel(bus), 1);
+    board.mutable_channel(0)->output = 1;
+    board.mutable_channel(0)->volume_db = -4.0;
+    board.mutable_channel(0)->pan = 0.3;
+    std::string error;
+
+    dsp::BiquadSettings eq;
+    eq.kind = dsp::FilterKind::HighPass;
+    eq.frequency_hz = 900.0;
+    eq.q = 0.8;
+    dsp::Biquad filter;
+    CHECK(filter.configure(eq, 48000.0, &error));
+    mixer::Insert filter_slot;
+    filter_slot.plugin = "biquad";
+    filter_slot.effect = dsp::Effect{filter};
+    board.mutable_channel(0)->inserts.push_back(filter_slot);
+
+    dsp::CompressorSettings compressor_settings;
+    compressor_settings.threshold_db = -20.0;
+    compressor_settings.ratio = 4.0;
+    dsp::Compressor compressor;
+    CHECK(compressor.configure(compressor_settings, 48000.0, &error));
+    mixer::Insert compressor_slot;
+    compressor_slot.plugin = "compressor";
+    compressor_slot.effect = dsp::Effect{compressor};
+    board.mutable_channel(0)->inserts.push_back(compressor_slot);
+
+    dsp::LimiterSettings limiter_settings;
+    limiter_settings.ceiling_db = -3.0;
+    dsp::Limiter limiter;
+    CHECK(limiter.configure(limiter_settings, 48000.0, &error));
+    mixer::Insert limiter_slot;
+    limiter_slot.plugin = "master_limiter";
+    limiter_slot.effect = dsp::Effect{limiter};
+    board.master_inserts().push_back(limiter_slot);
+    board.master_volume_db() = -2.0;
+
+    mixer::AutomationLane lane;
+    lane.target = mixer::AutomationTarget::Volume;
+    lane.channel = 0;
+    lane.mode = mixer::AutomationMode::Read;
+    lane.points = {{0, -4.0}, {1920, -12.0}};
+    CHECK_EQ(original.session.automation.add_lane(lane), 0);
+
+    const std::string path = "/tmp/genesis-session-reopen.genesis";
+    CHECK(project::save_project(original, path, &error));
+    project::Project reopened;
+    std::vector<std::string> warnings;
+    CHECK(project::load_project(path, reopened, &error, &warnings));
+    CHECK(warnings.empty());
+    std::remove(path.c_str());
+
+    // Render both boards from the same source and compare every sample.
+    const std::size_t frames = 8192;
+    const std::size_t block = 512;
+    std::vector<double> source(frames, 0.0);
+    for (std::size_t i = 0; i < frames; ++i) {
+        // 1.5 kHz, above the 900 Hz high-pass, so the chain passes something audible.
+        source[i] = 0.9 * std::sin(2.0 * 3.14159265358979323846 * 1500.0 * static_cast<double>(i) / 48000.0);
+    }
+    auto render = [&](project::Project& target, std::vector<double>& left, std::vector<double>& right) {
+        mixer::MixerProcessor processor;
+        if (!processor.prepare(target.session.mixer, target.session.sample_rate, &error)) {
+            return false;
+        }
+        mixer::AutomationEngine automation;
+        for (const auto& entry : target.session.automation.lanes()) {
+            if (automation.add_lane(entry) < 0) {
+                return false;
+            }
+        }
+        left.assign(frames, 0.0);
+        right.assign(frames, 0.0);
+        std::vector<double> block_left;
+        std::vector<double> block_right;
+        for (std::size_t start = 0; start < frames; start += block) {
+            const std::size_t here = std::min(block, frames - start);
+            const std::vector<mixer::Source> slice{mixer::Source{source.data() + start, source.data() + start, here}};
+            const auto tick = static_cast<Tick>(static_cast<double>(start) * 480.0 * 124.0 / (60.0 * 48000.0));
+            automation.advance(tick, target.session.mixer, true);
+            processor.process(target.session.mixer, slice, block_left, block_right);
+            for (std::size_t i = 0; i < here; ++i) {
+                left[start + i] = block_left[i];
+                right[start + i] = block_right[i];
+            }
+        }
+        return true;
+    };
+    std::vector<double> before_left;
+    std::vector<double> before_right;
+    std::vector<double> after_left;
+    std::vector<double> after_right;
+    CHECK(render(original, before_left, before_right));
+    CHECK(render(reopened, after_left, after_right));
+    double peak = 0.0;
+    double max_diff = 0.0;
+    for (std::size_t i = 0; i < frames; ++i) {
+        peak = std::max(peak, std::fabs(before_left[i]));
+        max_diff = std::max(max_diff, std::fabs(before_left[i] - after_left[i]));
+        max_diff = std::max(max_diff, std::fabs(before_right[i] - after_right[i]));
+    }
+    CHECK(peak > 0.05);                    // something was actually rendered
+    CHECK_NEAR(max_diff, 0.0, 1e-12);      // and the reload produced the same samples
 }

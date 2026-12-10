@@ -519,6 +519,71 @@ int main(int argc, char** argv) {
     if (!run_master()) {
         return 1;
     }
+    // The project file: the session that just rendered, saved and read back. The
+    // reopen is checked the only way that means anything - by rendering from the
+    // reloaded session and comparing it to the audio that was just written, sample
+    // for sample.
+    project.session.sample_rate = tonal.sample_rate;
+    project.session.mixer = master_mix;
+    if (arp_channel >= 0) {
+        project.session.automation.add_lane(arp_lane);
+    }
+    const std::string project_path =
+        options.out_dir + (options.groove ? "/genesis-groove" : "/genesis-instrument") + ".genesis";
+    if (!genesis::project::save_project(project, project_path, &error)) {
+        std::fprintf(stderr, "project save: %s\n", error.c_str());
+        return 1;
+    }
+    genesis::project::Project reopened;
+    std::vector<std::string> reopen_warnings;
+    if (!genesis::project::load_project(project_path, reopened, &error, &reopen_warnings)) {
+        std::fprintf(stderr, "project load: %s\n", error.c_str());
+        return 1;
+    }
+    double reopen_max_diff = 0.0;
+    {
+        genesis::mixer::MixerProcessor processor;
+        if (!processor.prepare(reopened.session.mixer, reopened.session.sample_rate, &error)) {
+            std::fprintf(stderr, "reopened session: %s\n", error.c_str());
+            return 1;
+        }
+        genesis::mixer::AutomationEngine reopened_automation;
+        for (const auto& lane : reopened.session.automation.lanes()) {
+            if (reopened_automation.add_lane(lane) < 0) {
+                std::fprintf(stderr, "reopened session refused an automation lane\n");
+                return 1;
+            }
+        }
+        std::vector<double> block_left;
+        std::vector<double> block_right;
+        const std::size_t block = 512;
+        for (std::size_t start = 0; start < total_frames; start += block) {
+            const std::size_t frames_here = std::min(block, total_frames - start);
+            std::vector<genesis::mixer::Source> sources(parts.size());
+            for (std::size_t i = 0; i < parts.size(); ++i) {
+                const std::size_t offset = std::min(start, parts[i].left.size());
+                const std::size_t available = parts[i].left.size() - offset;
+                sources[i] = genesis::mixer::Source{parts[i].left.data() + offset,
+                                                   parts[i].right.data() + offset,
+                                                   std::min(frames_here, available)};
+            }
+            if (reopened_automation.lane_count() > 0) {
+                const auto tick = static_cast<genesis::Tick>(static_cast<double>(start) * ticks_per_frame);
+                reopened_automation.advance(tick, reopened.session.mixer, true);
+            }
+            processor.process(reopened.session.mixer, sources, block_left, block_right);
+            for (std::size_t i = 0; i < frames_here; ++i) {
+                reopen_max_diff = std::max(reopen_max_diff, std::fabs(master_left[start + i] - block_left[i]));
+                reopen_max_diff = std::max(reopen_max_diff, std::fabs(master_right[start + i] - block_right[i]));
+            }
+        }
+    }
+    int reopened_inserts = 0;
+    for (int i = 0; i < reopened.session.mixer.channel_count(); ++i) {
+        reopened_inserts += static_cast<int>(reopened.session.mixer.channel(i).inserts.size());
+    }
+    reopened_inserts += static_cast<int>(reopened.session.mixer.master_inserts().size());
+
     genesis::instrument::RenderResult mix;
     mix.sample_rate = tonal.sample_rate;
     mix.frames = total_frames;
@@ -685,6 +750,15 @@ int main(int argc, char** argv) {
     std::printf("  calibration : A4 rendered as a sine through the same envelope and filter, measured back at\n"
                 "                %.2f Hz (440 expected, %.2f%% off)\n", measured,
                 measured > 0.0 ? (measured - 440.0) / 440.0 * 100.0 : 0.0);
+    std::printf("  project     : %s\n", project_path.c_str());
+    std::printf("                reopened: %d channels, %d inserts, %d automation lanes, master fader %+.1f dB;\n"
+                "                re-rendered from the reloaded session, max sample difference %.9f\n",
+                reopened.session.mixer.channel_count(), reopened_inserts,
+                reopened.session.automation.lane_count(), reopened.session.mixer.master_volume_db(),
+                reopen_max_diff);
+    for (const auto& warning : reopen_warnings) {
+        std::printf("                reopen warning: %s\n", warning.c_str());
+    }
     std::printf("  wav         : %s\n", wav_path.c_str());
     std::printf("  stems       : %s, %s\n", tonal_path.c_str(), drum_path.c_str());
     std::printf("  part wavs   : ");
