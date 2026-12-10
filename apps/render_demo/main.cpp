@@ -49,6 +49,7 @@ struct Options {
     std::string voice_preset = "warm_pad";
     std::string bass_preset = "acid_bass";
     std::string arp_preset = "pluck";
+    std::string drum_preset = "perc";
     bool old_instrument = false;
 };
 
@@ -69,7 +70,8 @@ void usage() {
         "                glass_bell, acid_bass, pluck, drone; default warm_pad)\n"
         "  --bass-preset NAME  voice preset for the bass part (default acid_bass)\n"
         "  --arp-preset NAME   voice preset for the arp part (default pluck)\n"
-        "  --old-instrument  play the tonal parts with the old synth instead of the voice\n");
+        "  --drum-preset NAME  voice preset for the drum part (default perc)\n"
+        "  --old-instrument  play every part with the old synth instead of the voice\n");
 }
 
 double rms_of(const genesis::instrument::RenderResult& render) {
@@ -186,6 +188,8 @@ int main(int argc, char** argv) {
             options.bass_preset = next("--bass-preset");
         } else if (flag == "--arp-preset") {
             options.arp_preset = next("--arp-preset");
+        } else if (flag == "--drum-preset") {
+            options.drum_preset = next("--drum-preset");
         } else if (flag == "--old-instrument") {
             options.old_instrument = true;
         } else if (flag == "--bass") {
@@ -386,6 +390,26 @@ int main(int argc, char** argv) {
         entry.table = genesis::oscillator::Wavetable::preset(entry.settings.table);
         part_voices.push_back(std::move(entry));
     }
+    // The drum part has its own voice too: a hit needs a fast envelope and noise,
+    // which is a different instrument from a pad or a pluck. One preset covers every
+    // pad, so the pad's note is what separates a kick from a hat (the filter follows
+    // the note); a per-pad voice map is not built yet.
+    genesis::voice::VoicePreset drum_preset;
+    if (!genesis::voice::find_preset(options.drum_preset, &drum_preset)) {
+        std::fprintf(stderr, "unknown voice preset '%s' for the drum part\n", options.drum_preset.c_str());
+        return 1;
+    }
+    PartVoice drum_voice;
+    drum_voice.part = "Drums";
+    drum_voice.preset = drum_preset.name;
+    drum_voice.settings = drum_preset.settings;
+    drum_voice.settings.voice.stack.sample_rate = 48000.0;
+    if (!drum_voice.settings.validate(&error)) {
+        std::fprintf(stderr, "voice settings invalid for the drum part: %s\n", error.c_str());
+        return 1;
+    }
+    drum_voice.table = genesis::oscillator::Wavetable::preset(drum_voice.settings.table);
+
     const auto settings_for_part = [&](const std::string& name) -> const PartVoice& {
         for (const auto& entry : part_voices) {
             if (entry.part == name) return entry;
@@ -413,12 +437,38 @@ int main(int argc, char** argv) {
         return result;
     };
 
+    // The drum part, played the same way: the voice by default, the old noise synth
+    // behind --old-instrument or when a kit supplies the samples.
+    auto render_drum_part = [&](const genesis::midi::MidiSequence& part, double tail) {
+        if (options.old_instrument) return genesis::instrument::render_sequence(part, drums, tail);
+        const genesis::voice::VoiceRender rendered =
+            genesis::voice::render_sequence(part, drum_voice.settings, &drum_voice.table, tail);
+        genesis::instrument::RenderResult result;
+        result.frames = rendered.frames;
+        result.sample_rate = rendered.sample_rate;
+        result.left = rendered.left;
+        result.right = rendered.right;
+        result.peak = rendered.peak;
+        result.all_finite = rendered.all_finite;
+        result.note_ons = rendered.note_ons;
+        result.note_offs = rendered.note_offs;
+        result.peak_voices = rendered.peak_voices;
+        return result;
+    };
+
     std::printf("voice: %s preset (%s table, %d voices), %s\n", chosen_preset.name.c_str(),
                 voice_settings.table.c_str(), voice_settings.max_voices,
                 options.old_instrument ? "but the old instrument is playing the tonal parts" : "playing the tonal parts");
+    if (options.old_instrument) {
+        std::printf("drums: the old noise synth is playing the drum part\n");
+    } else {
+        std::printf("drums: %s preset (%s table, %d voices), playing the drum part\n",
+                    drum_voice.preset.c_str(), drum_voice.settings.table.c_str(),
+                    drum_voice.settings.max_voices);
+    }
 
     const auto tonal_render = render_tonal_part(filter_channels(sequence, false), 1.0, "Melody");
-    const auto drum_render = genesis::instrument::render_sequence(filter_channels(sequence, true), drums, 1.0);
+    const auto drum_render = render_drum_part(filter_channels(sequence, true), 1.0);
     if (!tonal_render.all_finite || !drum_render.all_finite) {
         std::fprintf(stderr, "render produced non-finite samples\n");
         return 1;
@@ -457,7 +507,7 @@ int main(int argc, char** argv) {
                 percussion = true;
             }
         }
-        const auto rendered = percussion ? genesis::instrument::render_sequence(single, drums, 1.0)
+        const auto rendered = percussion ? render_drum_part(single, 1.0)
                                          : render_tonal_part(single, 1.0, track.name);
         if (!rendered.all_finite) {
             std::fprintf(stderr, "part '%s' produced non-finite samples\n", track.name.c_str());
@@ -755,6 +805,13 @@ int main(int argc, char** argv) {
     project.voice = voice_settings;
     project.voice_preset = chosen_preset.name;
     project.voice_parts.clear();
+    for (const auto& entry : std::vector<const PartVoice*>{&drum_voice}) {
+        genesis::project::Project::PartVoice part;
+        part.part = entry->part;
+        part.preset = entry->preset;
+        part.settings = entry->settings;
+        project.voice_parts.push_back(std::move(part));
+    }
     for (const auto& entry : part_voices) {
         genesis::project::Project::PartVoice part;
         part.part = entry.part;

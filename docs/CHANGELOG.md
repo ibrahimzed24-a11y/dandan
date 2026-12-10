@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.19.23 — The drums play the new voice too
+
+Added the seventh preset, `perc`: noise and a square through a filter that shuts in
+50 ms, an amp envelope that decays in 160 ms with no sustain, sixteen voices stealing
+oldest-first, and the cutoff following the pad so a hat is not a kick. A single hit at
+full velocity peaks between 0.55 and 0.79 depending on the pad.
+
+Switched `genesis_render`'s drum part to the voice pool with that preset, so every part
+of a rendered groove is the new sound. `--drum-preset NAME` chooses another preset for
+the drums, `--old-instrument` still puts the old noise synth back for every part, and
+`--kit DIR` still plays real one-shots. The drum voice is saved with the project as the
+fifth part voice, and the printed header now names the drum voice as well as the tonal
+one.
+
+Measured on the same 8-bar groove: the drum stem's spectral centroid is 3069 Hz against
+the old noise synth's 5557 Hz (median of the sounding windows), so the drums now have
+body under the noise instead of being a bright wash. Master peak -1.0 dBFS, 0 clipped
+samples, 407 notes, 8 voices at the peak. The master RMS is 2.3 dB lower than with the
+old drums (-20.9 against -18.6 dBFS), because a hit has a much higher peak-to-RMS ratio
+and the drum level is still matched by RMS; that rule is now KNOWN_ISSUES 84.
+
+1 new test (455 total, 41 suites): the percussive preset measured on five pads.
+
 ## 0.19.22 — A voice for each part, saved with the project
 
 The project file now holds `voice.parts`: one entry per part, with the part name, the

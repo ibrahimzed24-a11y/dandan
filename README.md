@@ -35,9 +35,9 @@ environment.
 What exists so far is the music engine plus the sound half of it: a wavetable
 and analogue oscillator stack with unison and wavetable scanning (`engine/oscillator`),
 a voice built from it (filter, two envelopes, two LFOs, a modulation matrix), a
-polyphonic pool with voice stealing (`engine/voice`), six presets, and an offline
+polyphonic pool with voice stealing (`engine/voice`), seven presets, and an offline
 render of a MIDI sequence through that voice, which is what `genesis_render` now
-plays a groove with. The earlier subtractive synth (`engine/instrument`) and the
+plays a groove with - every part of it, drums included. The earlier subtractive synth (`engine/instrument`) and the
 one-sample player (`engine/sampler`) are still here. FM, granular and the effects
 rack are not built. The studio UI, the standalone application and the VST3,
 AU and CLAP targets need macOS with Xcode and are not started.
@@ -64,7 +64,7 @@ AU and CLAP targets need macOS with Xcode and are not started.
 | Modulation (LFOs, step and random sources, macros, routing, CC output, rate sync) | First slice implemented, tested; melody density, bass density and arp gate are modulated, the rest is CC only |
 | Tempo map (tempo changes at bars, sample-exact placement) | Implemented, tested |
 | Built-in instrument (polyphonic synth, ADSR, filter, pitch bend, mod wheel, parameter smoothing, offline WAV render) | Implemented, tested, allocation-free render loop; no longer the default sound of a rendered groove |
-| Voice engine (wavetable and analogue oscillators, unison, wavetable scanning, resonant filter, two envelopes, two LFOs, modulation matrix, a polyphonic pool with three stealing rules, six presets, offline render) | Implemented, tested, allocation-free render loop; it plays a rendered groove, and a project file records a voice for each part |
+| Voice engine (wavetable and analogue oscillators, unison, wavetable scanning, resonant filter, two envelopes, two LFOs, modulation matrix, a polyphonic pool with three stealing rules, seven presets, offline render) | Implemented, tested, allocation-free render loop; it plays every part of a rendered groove including the drums, and a project file records a voice for each part |
 | Live MIDI input normaliser (note on/off, velocity, sustain, bend, mod, aftertouch, CC, stuck-note protection) | Implemented, tested; no device layer behind it yet |
 | Mixer and routing model (channels, buses, master, inserts, sends, mute, solo, cycle checks) | Implemented, tested; nothing renders through it yet |
 | Plugin descriptor and scan-result model (format, architecture, compatibility, failures) | Implemented, tested; nothing hosts a plugin |
@@ -96,7 +96,7 @@ AU and CLAP targets need macOS with Xcode and are not started.
 * Not a finished product: `docs/KNOWN_ISSUES.md` lists every known gap, including
   the parts of each engine that are deliberately unfinished.
 
-454 automated tests across 41 suites, 0 failures. Clean under
+455 automated tests across 41 suites, 0 failures. Clean under
 AddressSanitizer + UndefinedBehaviorSanitizer with leak detection. See
 `docs/QA.md` for the test inventory and `docs/KNOWN_ISSUES.md` for what is
 deliberately unfinished.
@@ -147,7 +147,7 @@ engine/arrangement/   patterns placed into sections, flattened into a song and c
 engine/drums/         the drum machine's grid, and kits: which sample each pad plays
 engine/dsp/           audio DSP primitives (EQ, dynamics, delay, reverb, modulation, saturation, stereo)
 engine/oscillator/    wavetables with band-limited mip levels and frame scanning, polyBLEP analogue shapes, and the unison stack a voice plays
-engine/voice/         what shapes a voice: the envelope (attack, decay, sustain, release), the resonant filter, the modulation matrix with its LFOs, the voice that plays them together, the pool that plays several at once, the six presets, and the offline render that plays a MIDI sequence through them
+engine/voice/         what shapes a voice: the envelope (attack, decay, sustain, release), the resonant filter, the modulation matrix with its LFOs, the voice that plays them together, the pool that plays several at once, the seven presets, and the offline render that plays a MIDI sequence through them
 engine/profiles/      style profiles as generation parameters
 engine/project/       JSON, project file, generation orchestration
 apps/demo/            command line driver (no UI)

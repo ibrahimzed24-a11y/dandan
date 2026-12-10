@@ -441,11 +441,15 @@ as working elsewhere in the repository.
     run reproduces. It is enough to stop unison sounding like one voice copied, and
     it is not a model of component tolerance or temperature.
 
-78. **The drums are still the old instrument.** `genesis_render` plays the tonal
-    parts through the voice pool, but the drum part is rendered by `engine/instrument`
-    with its noise oscillator, and a kit of WAVs where one is given. The old instrument
-    is also still the fallback behind `--old-instrument`, and the new voice does not
-    yet replace it inside the engine - a caller has to ask for the voice.
+78. **The drum part is one percussive voice for every pad.** `genesis_render` plays
+    the drum part through the voice pool with the `perc` preset, so a hit is synthesised
+    rather than sampled. One preset covers the whole part: kick, snare and hats share
+    one envelope, one filter and one noise amount, and what separates them is the pad's
+    note - the filter follows the note, so a hat is brighter than a kick (measured
+    brightness 0.10 against 0.06 in the first 10 ms), but a kick cannot be a sine sweep
+    and a clap cannot be a burst of noise on its own terms. A per-pad voice map is not
+    built. The voice engine also has no sample playback at all, so the kit path
+    (`--kit DIR`) remains the only way to hear real one-shots.
 79. **The modulation matrix is arithmetic, not a running voice.** The oscillator
     stack can be swept, detuned and layered, but nothing filters it after the fact
     and nothing modulates its parameters per sample. `engine/dsp` has biquads and
@@ -464,7 +468,7 @@ as working elsewhere in the repository.
     oscillators means recomputing every unison detune ratio. At 256-frame blocks that
     is 5.3 ms of resolution, which is fine for vibrato and audible on a fast pitch
     envelope.
-82. **Presets are built in, and there is no glide or aftertouch.** Six presets ship
+82. **Presets are built in, and there is no glide or aftertouch.** Seven presets ship
     in the code and a project file stores a voice in full, but a preset cannot be
     saved to a file, listed from disk or shared, and there is no user preset folder.
     There is also no glide or portamento between notes and no aftertouch; the only
@@ -479,3 +483,12 @@ as working elsewhere in the repository.
     each part plays without yet being the thing that decides it. A part voice also
     carries its wavetable by name, so an imported table would reopen on the wrong
     one (73).
+
+84. **The drum part's level is matched to the tonal part by RMS, and a hit is not an
+    RMS.** The renderer sets the drum part's level so its RMS is 0.55 of the tonal
+    part's, which is the rule that was tuned on the old noise synth. A percussive voice
+    has a much higher peak-to-RMS ratio, so on the same 8-bar groove the master now
+    comes out at -20.9 dBFS RMS against -18.6 dBFS with the old drums, with the same
+    -1.0 dBFS peak and no clipped samples: the limiter is holding transients that the
+    RMS rule let through. A peak-aware level rule, or a per-part loudness target, is
+    the fix and is not built.

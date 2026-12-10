@@ -4,6 +4,7 @@
 
 #include "harness.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <set>
 #include <string>
@@ -21,11 +22,39 @@ double rms(const std::vector<double>& buffer, std::size_t from, std::size_t to) 
     return std::sqrt(sum / static_cast<double>(to - from));
 }
 
+// Crude brightness: the energy of the first difference, which rises with high
+// frequency content. Enough to say a hit is brighter than another hit.
+double brightness(const std::vector<double>& buffer, std::size_t from, std::size_t to) {
+    double sum = 0.0;
+    for (std::size_t i = from + 1; i < to; ++i) {
+        const double difference = buffer[i] - buffer[i - 1];
+        sum += difference * difference;
+    }
+    return std::sqrt(sum / static_cast<double>(to - from));
+}
+
+// One hit of a preset, rendered for a second with no note-off, so what comes back is
+// the envelope's own decay and nothing else.
+std::vector<double> hit(const std::string& preset_name, int note) {
+    VoicePreset preset;
+    CHECK(find_preset(preset_name, &preset));
+    const genesis::oscillator::Wavetable table = genesis::oscillator::Wavetable::preset(preset.settings.table);
+    Polyphony pool;
+    pool.prepare(preset.settings, &table);
+    pool.note_on(note, 1.0);
+    std::vector<double> left(48000, 0.0);
+    std::vector<double> right(48000, 0.0);
+    for (int done = 0; done + 256 <= 48000; done += 256) {
+        pool.render(left.data() + done, right.data() + done, 256);
+    }
+    return left;
+}
+
 }  // namespace
 
 TEST(presets, every_named_preset_exists_validates_and_names_a_table_that_exists) {
     const std::vector<std::string> names = preset_names();
-    CHECK_EQ(static_cast<int>(names.size()), 6);
+    CHECK_EQ(static_cast<int>(names.size()), 7);
     std::set<std::string> unique;
     for (const std::string& name : names) {
         VoicePreset preset;
@@ -40,7 +69,7 @@ TEST(presets, every_named_preset_exists_validates_and_names_a_table_that_exists)
         CHECK(!table.empty());
         unique.insert(name);
     }
-    CHECK_EQ(static_cast<int>(unique.size()), 6);
+    CHECK_EQ(static_cast<int>(unique.size()), 7);
     CHECK(!find_preset("supersaw", nullptr));
     VoicePreset untouched;
     untouched.name = "before";
@@ -88,6 +117,29 @@ TEST(presets, the_acid_bass_preset_is_monophonic_and_steals_its_own_note) {
     CHECK_EQ(pool.active_voices(), 1);
     CHECK_EQ(static_cast<int>(pool.stats().stolen), 1);
     CHECK_EQ(pool.voice_note(0), 43);
+}
+
+TEST(presets, the_perc_preset_is_a_hit_that_stops_and_brightens_with_the_pad) {
+    // A drum voice has to behave like a hit: loud at once, gone in a moment, and
+    // bright enough on a high pad that a hat is not a kick. Measured, not asserted by
+    // construction.
+    for (const int note : {36, 38, 42, 46, 70}) {
+        const std::vector<double> left = hit("perc", note);
+        double peak = 0.0;
+        for (const double sample : left) peak = std::max(peak, std::fabs(sample));
+        CHECK(peak > 0.2);       // it sounds
+        CHECK(peak < 0.9);       // one hit at full velocity stays under full scale
+        const double early = rms(left, 0, 960);           // first 20 ms
+        const double late = rms(left, 19200, 21600);      // 0.4 to 0.45 s
+        CHECK(early > 0.1);
+        CHECK(late < early * 0.01);   // the envelope, not the note-off, ends the hit
+    }
+    // The filter follows the pad, so a shaker is brighter than a kick.
+    const std::vector<double> kick = hit("perc", 36);
+    const std::vector<double> shaker = hit("perc", 70);
+    const double kick_brightness = brightness(kick, 96, 480);
+    const double shaker_brightness = brightness(shaker, 96, 480);
+    CHECK(shaker_brightness > kick_brightness * 1.4);
 }
 
 TEST(presets, a_voice_survives_a_project_round_trip_byte_for_byte) {

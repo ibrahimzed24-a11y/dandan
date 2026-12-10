@@ -200,10 +200,42 @@ VoicePreset make_drone() {
     return preset;
 }
 
+VoicePreset make_perc() {
+    VoicePreset preset;
+    preset.name = "perc";
+    preset.description = "A hit, not a note: noise and a click through a filter that shuts fast, the cutoff following the pad.";
+    preset.settings = base();
+    PolySettings& settings = preset.settings;
+    settings.table = "saw";
+    settings.max_voices = kMaxPoolVoices;
+    settings.stealing = Stealing::Oldest;
+    settings.voice.stack.unison = 1;
+    settings.voice.stack.wavetable_level = 0.2;
+    settings.voice.stack.analog_on = true;
+    settings.voice.stack.analog_shape = oscillator::AnalogShape::Square;
+    settings.voice.stack.analog_level = 0.45;
+    settings.voice.stack.noise_on = true;
+    settings.voice.stack.noise_level = 0.55;
+    settings.voice.stack.drift_cents = 0.0;
+    settings.voice.amp_envelope.attack_s = 0.0005;
+    settings.voice.amp_envelope.decay_s = 0.16;
+    settings.voice.amp_envelope.sustain = 0.0;
+    settings.voice.amp_envelope.release_s = 0.05;
+    settings.voice.filter_envelope.attack_s = 0.0005;
+    settings.voice.filter_envelope.decay_s = 0.05;
+    settings.voice.filter_envelope.sustain = 0.0;
+    settings.voice.filter_envelope.release_s = 0.02;
+    settings.voice.filter.cutoff_hz = 700.0;
+    settings.voice.filter.resonance = 0.25;
+    settings.voice.filter.env_amount_hz = 6000.0;
+    settings.voice.filter.keytrack = 1.0;
+    return preset;
+}
+
 }  // namespace
 
 std::vector<std::string> preset_names() {
-    return {"init", "warm_pad", "glass_bell", "acid_bass", "pluck", "drone"};
+    return {"init", "warm_pad", "glass_bell", "acid_bass", "pluck", "drone", "perc"};
 }
 
 bool find_preset(std::string_view name, VoicePreset* out) {
@@ -221,6 +253,8 @@ bool find_preset(std::string_view name, VoicePreset* out) {
         preset = make_pluck();
     } else if (name == "drone") {
         preset = make_drone();
+    } else if (name == "perc") {
+        preset = make_perc();
     } else {
         return false;
     }
