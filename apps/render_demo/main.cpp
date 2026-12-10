@@ -402,6 +402,23 @@ int main(int argc, char** argv) {
                     const std::size_t index = bar_ticks > 0 ? static_cast<std::size_t>(note.start / bar_ticks) : 0;
                     if (index < per_bar.size()) ++per_bar[index];
                 }
+                {
+                    // Drum steps that survived, per bar: what a density lift shows up in.
+                    std::vector<int> drum_steps(static_cast<std::size_t>(options.bars), 0);
+                    const int steps_per_bar = std::max(1, groove.drums.resolution * groove.drums.beats_per_bar);
+                    for (const auto& channel : groove.drums.channels) {
+                        for (std::size_t i = 0; i < channel.steps.size(); ++i) {
+                            if (!channel.steps[i].on) continue;
+                            const std::size_t bar = i / static_cast<std::size_t>(steps_per_bar);
+                            if (bar < drum_steps.size()) ++drum_steps[bar];
+                        }
+                    }
+                    std::printf("drum steps  :");
+                    for (int bar = 0; bar < options.bars; ++bar) {
+                        std::printf(" %d:%d", bar + 1, drum_steps[static_cast<std::size_t>(bar)]);
+                    }
+                    std::printf("\n");
+                }
                 std::printf("bass notes  :");
                 for (int bar = 0; bar < options.bars; ++bar) {
                     std::printf(" %d:%d", bar + 1, per_bar[static_cast<std::size_t>(bar)]);

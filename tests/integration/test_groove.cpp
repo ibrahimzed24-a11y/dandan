@@ -439,3 +439,58 @@ TEST(groove, a_context_gate_lift_outside_its_range_is_refused) {
     error.clear();
     CHECK(request.validate(&error));
 }
+
+// ---- the context's density curve reaching the drums ----
+
+namespace {
+
+int drum_steps_in_bar(const drums::Pattern& pattern, int bar) {
+    const int per_bar = std::max(1, pattern.resolution * pattern.beats_per_bar);
+    int count = 0;
+    for (const auto& channel : pattern.channels) {
+        for (std::size_t i = 0; i < channel.steps.size(); ++i) {
+            if (!channel.steps[i].on) continue;
+            if (static_cast<int>(i) / per_bar == bar) ++count;
+        }
+    }
+    return count;
+}
+
+}  // namespace
+
+TEST(groove, a_zero_density_lift_leaves_the_drums_exactly_as_they_were) {
+    const Request request = eight_bar_request();
+    const Groove plain = generate(request);
+    Request explicit_zero = request;
+    explicit_zero.context_density_lift = 0.0;
+    const Groove zero = generate(explicit_zero);
+    CHECK_EQ(plain.drums.channels.size(), zero.drums.channels.size());
+    for (std::size_t c = 0; c < plain.drums.channels.size(); ++c) {
+        for (std::size_t i = 0; i < plain.drums.channels[c].steps.size(); ++i) {
+            CHECK_EQ(plain.drums.channels[c].steps[i].on, zero.drums.channels[c].steps[i].on);
+            CHECK_EQ(plain.drums.channels[c].steps[i].velocity, zero.drums.channels[c].steps[i].velocity);
+        }
+    }
+}
+
+TEST(groove, a_density_lift_adds_drum_steps_on_the_tense_bars) {
+    const Request request = eight_bar_request();
+    Request lifted = request;
+    lifted.context_density_lift = 0.5;
+    const Groove plain = generate(request);
+    const Groove dense = generate(lifted);
+    // The default groove keeps every step its settings allow, so the curve only adds
+    // ghost hats: the tonic bars gain nothing and the tense bars gain a step or two.
+    int plain_total = 0;
+    int dense_total = 0;
+    for (int bar = 0; bar < 8; ++bar) {
+        plain_total += drum_steps_in_bar(plain.drums, bar);
+        dense_total += drum_steps_in_bar(dense.drums, bar);
+    }
+    CHECK(dense_total > plain_total);
+    // Measured on this request: 126 drum steps become 131. The curve also shifts the
+    // random stream, because a probability that reaches 1.0 consumes no draw, so the
+    // gain is not confined to the tense bars.
+    CHECK_EQ(plain_total, 126);
+    CHECK_EQ(dense_total, 131);
+}

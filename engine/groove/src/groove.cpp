@@ -173,6 +173,12 @@ Groove generate(const Request& request, const Groove* previous, const Locks& loc
     arpeggiator::Settings arp_settings = request.arp;
     apply_shared_state(request, drum_settings, bass_settings, arp_settings);
 
+    // The context's density curve, built once and handed to every generator that
+    // takes one: empty when the caller did not ask, which keeps old output identical.
+    const std::vector<double> density =
+        context_curve(request, out.progression, request.context_density_lift);
+    const std::vector<double> gate = context_curve(request, out.progression, request.context_gate_lift);
+
     const bool keep_drums = previous != nullptr && locks.drums;
     const bool keep_bass = previous != nullptr && locks.bass;
     const bool keep_arp = previous != nullptr && locks.arp;
@@ -181,12 +187,9 @@ Groove generate(const Request& request, const Groove* previous, const Locks& loc
         out.drums = previous->drums;
     } else {
         Rng rng(layer_seed(request.seed, Layer::Drums));
-        out.drums = drums::generate(drum_settings, rng);
+        out.drums = drums::generate(drum_settings, rng, density.empty() ? nullptr : &density);
     }
 
-    const std::vector<double> density =
-        context_curve(request, out.progression, request.context_density_lift);
-    const std::vector<double> gate = context_curve(request, out.progression, request.context_gate_lift);
     if (keep_bass) {
         out.bass = previous->bass;
     } else {

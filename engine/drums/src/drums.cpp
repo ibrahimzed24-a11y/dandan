@@ -225,7 +225,7 @@ bool validate(const Settings& settings, std::string* error) {
     return true;
 }
 
-Pattern generate(const Settings& settings, Rng& rng) {
+Pattern generate(const Settings& settings, Rng& rng, const std::vector<double>* density_per_bar) {
     Pattern pattern;
     pattern.ppq = settings.ppq;
     pattern.bars = settings.bars;
@@ -238,6 +238,16 @@ Pattern generate(const Settings& settings, Rng& rng) {
     const int velocity = settings.velocity;
     const int accent_lift = static_cast<int>(std::llround(settings.accent * static_cast<double>(127 - velocity)));
 
+    // The per-bar multiplier in force at a step, 1.0 when the caller passed none.
+    const int steps_per_bar = std::max(1, settings.resolution * settings.beats_per_bar);
+    auto density_at = [&](int step_index) {
+        if (density_per_bar == nullptr || density_per_bar->empty()) {
+            return 1.0;
+        }
+        const std::size_t bar = static_cast<std::size_t>(step_index / steps_per_bar);
+        return (*density_per_bar)[std::min(bar, density_per_bar->size() - 1)];
+    };
+
     auto add_accent = [&](Channel& channel) {
         for (std::size_t i = 0; i < channel.steps.size(); ++i) {
             if (!channel.steps[i].on) {
@@ -247,7 +257,8 @@ Pattern generate(const Settings& settings, Rng& rng) {
                 channel.steps[i].accent = true;
                 channel.steps[i].velocity = std::min(kMaxVelocity, channel.steps[i].velocity + accent_lift);
             }
-            if (!rng.chance(settings.step_probability)) {
+            const double keep = std::clamp(settings.step_probability * density_at(static_cast<int>(i)), 0.0, 1.0);
+            if (!rng.chance(keep)) {
                 channel.steps[i].on = false;
             }
         }
@@ -310,8 +321,10 @@ Pattern generate(const Settings& settings, Rng& rng) {
     Channel hat = make_channel(Instrument::ClosedHat, steps, default_midi_note(Instrument::ClosedHat),
                                static_cast<int>(std::llround(velocity * 0.7)));
     place(hat, euclidean(settings.hat_pulses, steps), hat.steps.empty() ? velocity : hat.steps[0].velocity);
-    for (auto& step : hat.steps) {
-        if (!step.on && rng.chance(settings.ghost_probability)) {
+    for (std::size_t i = 0; i < hat.steps.size(); ++i) {
+        auto& step = hat.steps[i];
+        const double ghost = std::clamp(settings.ghost_probability * density_at(static_cast<int>(i)), 0.0, 1.0);
+        if (!step.on && rng.chance(ghost)) {
             step.on = true;
             step.ghost = true;
             step.velocity = std::max(kMinVelocity, static_cast<int>(std::llround(velocity * 0.35)));

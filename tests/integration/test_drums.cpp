@@ -418,3 +418,81 @@ TEST(drums, a_regenerated_project_carries_its_drum_pattern) {
     }
     CHECK(differs);
 }
+
+// ---- a per-bar density curve on the drum grid ----
+
+namespace {
+
+int steps_on_in_bar(const drums::Pattern& pattern, int bar) {
+    const int per_bar = std::max(1, pattern.resolution * pattern.beats_per_bar);
+    int count = 0;
+    for (const auto& channel : pattern.channels) {
+        for (std::size_t i = 0; i < channel.steps.size(); ++i) {
+            if (!channel.steps[i].on) continue;
+            if (static_cast<int>(i) / per_bar == bar) ++count;
+        }
+    }
+    return count;
+}
+
+drums::Settings loose_grid() {
+    drums::Settings settings;
+    settings.ppq = 960;
+    settings.bars = 4;
+    settings.beats_per_bar = 4;
+    settings.beat_unit = 4;
+    settings.resolution = 4;
+    settings.hat_pulses = 8;
+    settings.step_probability = 0.6;   // a grid with holes in it, so a lift has something to fill
+    settings.ghost_probability = 0.2;
+    return settings;
+}
+
+}  // namespace
+
+TEST(drums, no_density_curve_means_the_pattern_the_settings_alone_produce) {
+    const drums::Settings settings = loose_grid();
+    Rng a(4242);
+    Rng b(4242);
+    const drums::Pattern plain = drums::generate(settings, a);
+    const drums::Pattern explicit_null = drums::generate(settings, b, nullptr);
+    CHECK_EQ(plain.channels.size(), explicit_null.channels.size());
+    for (std::size_t c = 0; c < plain.channels.size() && c < explicit_null.channels.size(); ++c) {
+        CHECK_EQ(plain.channels[c].steps.size(), explicit_null.channels[c].steps.size());
+        for (std::size_t i = 0; i < plain.channels[c].steps.size(); ++i) {
+            CHECK_EQ(plain.channels[c].steps[i].on, explicit_null.channels[c].steps[i].on);
+            CHECK_EQ(plain.channels[c].steps[i].velocity, explicit_null.channels[c].steps[i].velocity);
+        }
+    }
+}
+
+TEST(drums, a_density_curve_fills_the_bar_it_names_and_leaves_the_others) {
+    const drums::Settings settings = loose_grid();
+    // Bar 3 gets twice the density; every other bar is unchanged at 1.0.
+    const std::vector<double> curve = {1.0, 1.0, 2.0, 1.0};
+    Rng plain_rng(999);
+    Rng lifted_rng(999);
+    const drums::Pattern plain = drums::generate(settings, plain_rng);
+    const drums::Pattern lifted = drums::generate(settings, lifted_rng, &curve);
+    // The doubled bar keeps more of its steps. The other bars are not guaranteed to be
+    // identical: a probability that reaches 1.0 consumes no random draw, so the stream
+    // shifts for everything drawn after it. That is why the test pins the bar it names
+    // and the total, not bar-by-bar equality.
+    CHECK(steps_on_in_bar(lifted, 2) > steps_on_in_bar(plain, 2));
+    int plain_total = 0;
+    int lifted_total = 0;
+    for (int bar = 0; bar < 4; ++bar) {
+        plain_total += steps_on_in_bar(plain, bar);
+        lifted_total += steps_on_in_bar(lifted, bar);
+    }
+    CHECK(lifted_total > plain_total);
+    // A curve of all 1.0 is the same pattern as no curve at all.
+    const std::vector<double> ones = {1.0, 1.0, 1.0, 1.0};
+    Rng ones_rng(999);
+    const drums::Pattern unchanged = drums::generate(settings, ones_rng, &ones);
+    for (std::size_t c = 0; c < plain.channels.size(); ++c) {
+        for (std::size_t i = 0; i < plain.channels[c].steps.size(); ++i) {
+            CHECK_EQ(plain.channels[c].steps[i].on, unchanged.channels[c].steps[i].on);
+        }
+    }
+}

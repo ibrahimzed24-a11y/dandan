@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.19.29 — The density curve reaches the drum engine
+
+`drums::generate` takes an optional per-bar density multiplier, the same shape the bassline
+and arpeggiator already take, applied to the step and ghost probabilities. Null means no
+multiplier and the pattern the settings alone produce, which the tests pin channel by
+channel. The groove hands the context's curve to it under the same `context_density_lift`
+that drives the bass, so one setting now reaches the drums, the bass and the arp gate.
+`genesis_render` prints the drum steps per bar.
+
+Measured, 8-bar groove in A natural minor, seed 20261210, 124 bpm, lift 0.5: drum steps go
+from 131 to 133, with the tonic bars unchanged and the gains on the tense bars. The effect
+is small because the default drum settings keep every step they are allowed
+(`step_probability` is 1.0), so the curve only adds ghost hats. With both lifts at 0.5 the
+master sits at peak -1.0 dBFS, RMS -20.2 dBFS, fader +9.7 dB. A default render is the same
+WAV hash as before the change.
+
+One thing this exposed, now in KNOWN_ISSUES 90: a probability that reaches 1.0 consumes no
+random draw, so a curve that saturates shifts the stream for everything drawn after it. The
+gain is therefore not confined to the bars the curve names.
+
+4 new tests (486 total, 43 suites).
+
 ## 0.19.28 — The same tension curve reaches the arpeggiator's gate
 
 `groove::Request` gained `context_gate_lift`. The curve the context builds from the bar's

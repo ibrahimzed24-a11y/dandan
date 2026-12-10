@@ -547,3 +547,13 @@ as working elsewhere in the repository.
     its own density and does not ask the context at all, so of the four generators the
     melody and the bass ask the context, the arp takes one of its settings from it, and the
     drums take nothing.
+
+90. **A density curve that saturates shifts the random stream.** `Rng::chance(p)` returns
+    without drawing when `p` is 1.0 or less, so a bar whose step or ghost probability reaches
+    1.0 consumes fewer draws and every later decision moves. The tests for the drum curve
+    therefore pin the total and the bar the curve names, not bar-by-bar equality, and the
+    bass tests pin per-bar counts only where they held. Nothing is wrong with the pattern
+    that comes out, but "the curve only changes the bars it names" is not true, and it is
+    the reason a lift can add a note to a bar with zero tension. Making it exactly local
+    would need the generator to draw unconditionally and compare, which would change every
+    existing pattern, so it is left named rather than fixed.

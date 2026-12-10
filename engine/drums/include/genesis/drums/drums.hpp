@@ -108,6 +108,11 @@ struct Settings {
 bool validate(const Settings& settings, std::string* error);
 
 // Deterministic: the same settings and seed always produce the same pattern.
-Pattern generate(const Settings& settings, Rng& rng);
+//
+// `density_per_bar` is an optional per-bar multiplier on the step and ghost
+// probabilities, the same shape the bassline and arpeggiator take, so a shared
+// context can ask a tense bar for more percussion. Null means no multiplier at
+// all, and the pattern is exactly what the settings alone produce.
+Pattern generate(const Settings& settings, Rng& rng, const std::vector<double>* density_per_bar = nullptr);
 
 }  // namespace genesis::drums
