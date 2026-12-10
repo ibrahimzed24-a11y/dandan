@@ -25,7 +25,7 @@
 
 namespace genesis::instrument {
 
-enum class Waveform { Sine = 0, Saw, Square, Triangle, Noise };
+enum class Waveform { Sine = 0, Saw, Square, Triangle, Noise, Pulse };
 std::string waveform_name(Waveform wave);
 
 // Linear-segment ADSR, in seconds. Linear is a deliberate choice: it is exact,
@@ -50,6 +50,7 @@ struct Settings {
     Waveform wave = Waveform::Saw;
     Adsr adsr{};
     FilterSettings filter{};
+    double pulse_width = 0.5;  // duty cycle for Waveform::Pulse, 0.05..0.95
     double gain = 0.22;       // per voice, before the master
     double master_gain = 1.0;
 

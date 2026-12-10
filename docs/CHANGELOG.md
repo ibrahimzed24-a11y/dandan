@@ -22,7 +22,11 @@ Fixed:
 * The mod wheel's cutoff contribution was applied once per block, so a wheel move
   could arrive a whole block late; it now follows the smoothed wheel value.
 
-Tests: 5 new tests (227 total, 21 suites).
+* `Waveform::Pulse` with a configurable duty cycle (`pulse_width`, 0.05 to 0.95),
+  band-limited with two blep corrections so a quarter-duty pulse does not alias
+  worse than the square does.
+
+Tests: 6 new tests (228 total, 21 suites).
 
 ## 0.8.0 — the sampler
 

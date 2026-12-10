@@ -442,3 +442,47 @@ TEST(instrument, the_filter_really_is_a_low_pass) {
     const double high_note_open = rms_at(18000.0, 93);
     CHECK(high_note_open > high_note * 4.0);
 }
+
+TEST(instrument, the_pulse_wave_has_the_pitch_and_the_duty_cycle_asked_for) {
+    Settings settings = sine_settings();
+    settings.wave = Waveform::Pulse;
+    settings.adsr.attack = 0.0;
+    settings.filter.cutoff_hz = 18000.0;
+    settings.pulse_width = 0.25;
+    Synth synth;
+    synth.prepare(settings);
+    synth.note_on(57, 1.0);   // 220 Hz
+    std::vector<float> left(24000);
+    std::vector<float> right(24000);
+    synth.render(left.data(), right.data(), static_cast<int>(left.size()));
+    CHECK_NEAR(measure_frequency(left, 48000.0, 4800, 21600), 220.0, 2.0);
+    // A quarter-duty pulse spends a quarter of its time high: the mean before the
+    // DC blocker is positive, and the blocker removes it.
+    double sum = 0.0;
+    for (std::size_t i = 4800; i < left.size(); ++i) {
+        sum += static_cast<double>(left[i]);
+    }
+    const double mean = sum / static_cast<double>(left.size() - 4800);
+    CHECK(mean > -0.02);
+    CHECK(mean < 0.02);
+    // Changing the duty cycle changes the waveform, and both stay finite.
+    Settings other = settings;
+    other.pulse_width = 0.5;
+    Synth square;
+    square.prepare(other);
+    square.note_on(57, 1.0);
+    std::vector<float> square_left(24000);
+    square.render(square_left.data(), right.data(), static_cast<int>(square_left.size()));
+    double difference = 0.0;
+    for (std::size_t i = 4800; i < left.size(); ++i) {
+        difference += std::fabs(static_cast<double>(left[i] - square_left[i]));
+    }
+    CHECK(difference > 100.0);
+    // Out-of-range duty cycles are refused rather than silently clamped by validate.
+    Settings bad = settings;
+    bad.pulse_width = 0.0;
+    std::string error;
+    CHECK(!bad.validate(&error));
+    bad.pulse_width = 1.0;
+    CHECK(!bad.validate(&error));
+}

@@ -40,6 +40,7 @@ std::string waveform_name(Waveform wave) {
         case Waveform::Square: return "square";
         case Waveform::Triangle: return "triangle";
         case Waveform::Noise: return "noise";
+        case Waveform::Pulse: return "pulse";
     }
     return "saw";
 }
@@ -63,6 +64,7 @@ bool Settings::validate(std::string* error) const {
         return fail("filter cutoff must be above 20 Hz and below 0.45 of the sample rate");
     }
     if (filter.resonance < 0.0 || filter.resonance > 0.95) return fail("resonance must be in [0, 0.95]");
+    if (pulse_width < 0.05 || pulse_width > 0.95) return fail("pulse width must be in [0.05, 0.95]");
     if (!(gain > 0.0) || gain > 4.0) return fail("gain must be in (0, 4]");
     if (!(master_gain >= 0.0) || master_gain > 4.0) return fail("master gain must be in [0, 4]");
     return true;
@@ -214,6 +216,14 @@ double Synth::oscillator(Voice& voice) noexcept {
             // Integrate a band-limited square for a band-limited triangle.
             voice.ic2 = flush(0.9995 * voice.ic2 + 4.0 * dt * square);
             value = voice.ic2;
+            break;
+        }
+        case Waveform::Pulse: {
+            // Band-limited rectangle: one blep at the rise and one at the fall,
+            // the fall placed by the duty cycle instead of a fixed half period.
+            const double duty = std::clamp(settings_.pulse_width, 0.05, 0.95);
+            value = (t < duty ? 1.0 : -1.0) + poly_blep(t, dt) -
+                    poly_blep(std::fmod(t - duty + 1.0, 1.0), dt);
             break;
         }
         case Waveform::Noise:
