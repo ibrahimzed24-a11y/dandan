@@ -28,7 +28,7 @@ bool MixerProcessor::prepare(const Mixer& mixer, double sample_rate, std::string
         return false;
     }
     sample_rate_ = sample_rate;
-    chains_.assign(static_cast<std::size_t>(mixer.channel_count()), dsp::Chain{});
+    inserts_.assign(static_cast<std::size_t>(mixer.channel_count()), {});
     channel_meters_.assign(static_cast<std::size_t>(mixer.channel_count()), dsp::Meter{});
     for (int index = 0; index < mixer.channel_count(); ++index) {
         const Channel& channel = mixer.channel(index);
@@ -42,11 +42,13 @@ bool MixerProcessor::prepare(const Mixer& mixer, double sample_rate, std::string
                 }
                 continue;
             }
-            dsp::Slot slot;
-            slot.name = insert.plugin.empty() ? "native" : insert.plugin;
-            slot.bypassed = insert.bypassed;
-            slot.effect = *insert.effect;
-            chains_[static_cast<std::size_t>(index)].slots().push_back(std::move(slot));
+            PreparedInsert prepared;
+            prepared.effect = *insert.effect;
+            prepared.bypassed = insert.bypassed;
+            prepared.parallel = insert.parallel;
+            prepared.wet = insert.wet;
+            prepared.sidechain = insert.sidechain;
+            inserts_[static_cast<std::size_t>(index)].push_back(std::move(prepared));
         }
     }
     return true;
@@ -61,10 +63,46 @@ const dsp::Meter& MixerProcessor::channel_meter(int index) const {
 }
 
 std::size_t MixerProcessor::chain_size(int channel) const {
-    if (channel < 0 || channel >= static_cast<int>(chains_.size())) {
+    if (channel < 0 || channel >= static_cast<int>(inserts_.size())) {
         return 0;
     }
-    return chains_[static_cast<std::size_t>(channel)].size();
+    return inserts_[static_cast<std::size_t>(channel)].size();
+}
+
+void MixerProcessor::run_inserts(int index, const std::vector<Source>& sources, std::size_t frames) {
+    for (auto& prepared : inserts_[static_cast<std::size_t>(index)]) {
+        if (prepared.bypassed) {
+            continue;
+        }
+        for (std::size_t i = 0; i < frames; ++i) {
+            double left = scratch_left_[i];
+            double right = scratch_right_[i];
+            const double dry_left = left;
+            const double dry_right = right;
+            if (prepared.sidechain >= 0 && prepared.sidechain < static_cast<int>(sources.size())) {
+                const auto& key = sources[static_cast<std::size_t>(prepared.sidechain)];
+                if (key.frames > 0) {
+                    const std::size_t key_index = std::min(i, key.frames - 1);
+                    const double key_level =
+                        std::max(std::fabs(key.left[key_index]), std::fabs(key.right[key_index]));
+                    dsp::run_effect_with_detector(prepared.effect, left, right, key_level);
+                } else {
+                    dsp::run_effect(prepared.effect, left, right);
+                }
+            } else {
+                dsp::run_effect(prepared.effect, left, right);
+            }
+            if (prepared.parallel) {
+                left = dry_left + left * prepared.wet;
+                right = dry_right + right * prepared.wet;
+            } else {
+                left = dry_left * (1.0 - prepared.wet) + left * prepared.wet;
+                right = dry_right * (1.0 - prepared.wet) + right * prepared.wet;
+            }
+            scratch_left_[i] = left;
+            scratch_right_[i] = right;
+        }
+    }
 }
 
 void MixerProcessor::process(const Mixer& mixer, const std::vector<Source>& sources,
@@ -73,7 +111,7 @@ void MixerProcessor::process(const Mixer& mixer, const std::vector<Source>& sour
     for (const Source& source : sources) {
         frames = std::max(frames, source.frames);
     }
-    const int channels = std::min(mixer.channel_count(), static_cast<int>(chains_.size()));
+    const int channels = std::min(mixer.channel_count(), static_cast<int>(inserts_.size()));
     master_left.assign(frames, 0.0);
     master_right.assign(frames, 0.0);
     master_meter_.reset();
@@ -113,14 +151,7 @@ void MixerProcessor::process(const Mixer& mixer, const std::vector<Source>& sour
         // Inserts first, then the fader: an insert works on the channel's own
         // signal, so a compressor's threshold means the same thing whatever the
         // fader is doing.
-        dsp::Chain& chain = chains_[static_cast<std::size_t>(index)];
-        for (std::size_t i = 0; i < frames; ++i) {
-            double left = scratch_left_[i];
-            double right = scratch_right_[i];
-            chain.process(left, right);
-            scratch_left_[i] = left;
-            scratch_right_[i] = right;
-        }
+        run_inserts(index, sources, frames);
 
         // Pre-fader sends take the signal as the inserts left it, before the
         // fader: that is what "pre" means and it is why the level comes from the
@@ -205,13 +236,37 @@ void MixerProcessor::process(const Mixer& mixer, const std::vector<Source>& sour
         const Channel& bus = mixer.channel(index);
         auto& left = bus_left_[static_cast<std::size_t>(index)];
         auto& right = bus_right_[static_cast<std::size_t>(index)];
-        dsp::Chain& chain = chains_[static_cast<std::size_t>(index)];
-        for (std::size_t i = 0; i < frames; ++i) {
-            double l = left[i];
-            double r = right[i];
-            chain.process(l, r);
-            left[i] = l;
-            right[i] = r;
+        // A bus runs its own inserts on the summed signal it received.
+        for (auto& prepared : inserts_[static_cast<std::size_t>(index)]) {
+            if (prepared.bypassed) {
+                continue;
+            }
+            for (std::size_t i = 0; i < frames; ++i) {
+                double l = left[i];
+                double r = right[i];
+                const double dry_left = l;
+                const double dry_right = r;
+                if (prepared.sidechain >= 0) {
+                    const auto& key = sources[static_cast<std::size_t>(prepared.sidechain)];
+                    const std::size_t key_index = std::min(i, key.frames > 0 ? key.frames - 1 : 0);
+                    const double key_level = key.frames > 0
+                                                 ? std::max(std::fabs(key.left[key_index]),
+                                                            std::fabs(key.right[key_index]))
+                                                 : 0.0;
+                    dsp::run_effect_with_detector(prepared.effect, l, r, key_level);
+                } else {
+                    dsp::run_effect(prepared.effect, l, r);
+                }
+                if (prepared.parallel) {
+                    l = dry_left + l * prepared.wet;
+                    r = dry_right + r * prepared.wet;
+                } else {
+                    l = dry_left * (1.0 - prepared.wet) + l * prepared.wet;
+                    r = dry_right * (1.0 - prepared.wet) + r * prepared.wet;
+                }
+                left[i] = l;
+                right[i] = r;
+            }
         }
         const Gain gain = mixer.channel_gain(index);
         for (std::size_t i = 0; i < frames; ++i) {

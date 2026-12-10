@@ -28,6 +28,11 @@ struct Slot {
     Effect effect;
 };
 
+// Runs one effect on one frame. Exposed so a mixer channel can apply per-insert
+// rules (parallel blend, sidechain) around it without a second implementation.
+void run_effect(Effect& effect, double& left, double& right) noexcept;
+void run_effect_with_detector(Effect& effect, double& left, double& right, double detector_level) noexcept;
+
 class Chain {
 public:
     // Adds an effect and configures it in one step, so a chain cannot hold an

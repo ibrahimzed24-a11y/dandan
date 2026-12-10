@@ -81,6 +81,11 @@ double Compressor::compute_target_db(double input_db) const noexcept {
 
 double Compressor::process(double& left, double& right) noexcept {
     const double level = std::max(std::fabs(left), std::fabs(right));
+    return process_with_detector(left, right, level);
+}
+
+double Compressor::process_with_detector(double& left, double& right, double detector_level) noexcept {
+    const double level = std::fabs(detector_level);
     const double level_db = linear_to_db(level);
     // Detector: fast on the way up, slow on the way down.
     const double coefficient = level_db > envelope_db_ ? attack_coefficient_ : release_coefficient_;

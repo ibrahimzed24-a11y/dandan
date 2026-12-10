@@ -31,6 +31,11 @@ public:
     void reset() noexcept;
     // Processes one frame; returns the gain applied so a caller can meter it.
     double process(double& left, double& right) noexcept;
+
+    // The same compressor with its detector reading a different signal, which is
+    // what a sidechain is: the gain follows the key input, not the audio it is
+    // applied to. `detector_level` is the key's level for this frame.
+    double process_with_detector(double& left, double& right, double detector_level) noexcept;
     double gain_reduction_db() const noexcept { return gain_reduction_db_; }
     const CompressorSettings& settings() const noexcept { return settings_; }
 

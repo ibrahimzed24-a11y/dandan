@@ -459,3 +459,96 @@ TEST(mixer, a_return_bus_runs_its_own_insert_and_feeds_the_master) {
     // And the master still carries the dry channel.
     CHECK(processor.master_meter().rms_db() > -20.0);
 }
+
+TEST(mixer, a_sidechain_compressor_ducks_the_target_from_another_channel) {
+    Mixer mixer;
+    Channel pad;
+    pad.name = "pad";
+    Channel key;
+    key.name = "kick key";
+    dsp::Compressor compressor;
+    dsp::CompressorSettings settings;
+    settings.threshold_db = -20.0;
+    settings.ratio = 8.0;
+    settings.attack_ms = 1.0;
+    settings.release_ms = 80.0;
+    settings.knee_db = 0.0;
+    std::string error;
+    CHECK(compressor.configure(settings, 48000.0, &error));
+    Insert insert;
+    insert.plugin = "sc comp";
+    insert.effect = dsp::Effect{compressor};
+    insert.sidechain = 1;   // the detector reads channel 1
+    pad.inserts.push_back(insert);
+    CHECK(mixer.add_channel(pad) >= 0);
+    CHECK(mixer.add_channel(key) >= 0);
+
+    MixerProcessor processor;
+    CHECK(processor.prepare(mixer, 48000.0, &error));
+    const std::size_t frames = 4800;
+    // The pad is a quiet steady tone; the key is loud, so the pad must be pulled
+    // down even though its own level is under the threshold.
+    const auto pad_tone = sine_buffer(0.02, 300.0, 48000.0, frames);
+    const auto loud_key = sine_buffer(0.8, 60.0, 48000.0, frames);
+    const auto quiet_key = sine_buffer(0.0005, 60.0, 48000.0, frames);
+    std::vector<Source> sources(2);
+    sources[0] = Source{pad_tone.data(), pad_tone.data(), frames};
+    sources[1] = Source{loud_key.data(), loud_key.data(), frames};
+    std::vector<double> left;
+    std::vector<double> right;
+    processor.process(mixer, sources, left, right);
+    const double ducked = processor.channel_meter(0).rms_db();
+
+    // A fresh processor for the quiet key, so the compressor's release from the
+    // loud run cannot colour the measurement.
+    sources[1] = Source{quiet_key.data(), quiet_key.data(), frames};
+    MixerProcessor quiet_run;
+    CHECK(quiet_run.prepare(mixer, 48000.0, &error));
+    quiet_run.process(mixer, sources, left, right);
+    const double open = quiet_run.channel_meter(0).rms_db();
+
+    CHECK(ducked < open - 12.0);   // the pad is more than 12 dB down while the key hits
+}
+
+TEST(mixer, a_parallel_insert_sums_with_the_dry_signal_instead_of_replacing_it) {
+    Mixer mixer;
+    Channel channel;
+    channel.name = "parallel";
+    dsp::Compressor compressor;
+    dsp::CompressorSettings settings;
+    settings.threshold_db = -30.0;
+    settings.ratio = 20.0;
+    settings.attack_ms = 1.0;
+    settings.release_ms = 50.0;
+    settings.knee_db = 0.0;
+    std::string error;
+    CHECK(compressor.configure(settings, 48000.0, &error));
+    Insert insert;
+    insert.plugin = "parallel comp";
+    insert.effect = dsp::Effect{compressor};
+    insert.parallel = true;
+    insert.wet = 1.0;
+    channel.inserts.push_back(insert);
+    CHECK(mixer.add_channel(channel) >= 0);
+
+    MixerProcessor processor;
+    CHECK(processor.prepare(mixer, 48000.0, &error));
+    const std::size_t frames = 4800;
+    const auto tone = sine_buffer(0.5, 440.0, 48000.0, frames);
+    std::vector<Source> sources(1);
+    sources[0] = Source{tone.data(), tone.data(), frames};
+    std::vector<double> left;
+    std::vector<double> right;
+    processor.process(mixer, sources, left, right);
+    const double parallel_level = processor.channel_meter(0).rms_db();
+
+    // In series the same compressor would take the tone far down; in parallel the
+    // dry signal is still there, so the level stays close to the dry one.
+    mixer.mutable_channel(0)->inserts[0].parallel = false;
+    CHECK(processor.prepare(mixer, 48000.0, &error));
+    processor.process(mixer, sources, left, right);
+    const double series_level = processor.channel_meter(0).rms_db();
+    CHECK(parallel_level > series_level + 10.0);
+    const double dry_level = 10.0 * std::log10(0.125 * 0.5);
+    CHECK(parallel_level > dry_level - 6.0);
+}

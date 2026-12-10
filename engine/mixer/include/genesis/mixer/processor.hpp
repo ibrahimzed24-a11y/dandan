@@ -41,11 +41,22 @@ public:
 
     const dsp::Meter& channel_meter(int index) const;
     const dsp::Meter& master_meter() const noexcept { return master_meter_; }
-    int prepared_channels() const noexcept { return static_cast<int>(chains_.size()); }
+    int prepared_channels() const noexcept { return static_cast<int>(inserts_.size()); }
     std::size_t chain_size(int channel) const;
 
 private:
-    std::vector<dsp::Chain> chains_;
+    void run_inserts(int index, const std::vector<Source>& sources, std::size_t frames);
+
+    // One prepared insert: the configured effect plus the two per-insert rules
+    // the chain type does not carry (parallel blend and sidechain source).
+    struct PreparedInsert {
+        dsp::Effect effect;
+        bool bypassed = false;
+        bool parallel = false;
+        double wet = 1.0;
+        int sidechain = -1;
+    };
+    std::vector<std::vector<PreparedInsert>> inserts_;
     std::vector<dsp::Meter> channel_meters_;
     std::vector<double> scratch_left_;
     std::vector<double> scratch_right_;

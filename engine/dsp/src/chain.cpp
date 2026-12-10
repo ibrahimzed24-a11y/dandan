@@ -27,6 +27,21 @@ void apply(Effect& effect, double& left, double& right) {
 
 }  // namespace
 
+void run_effect(Effect& effect, double& left, double& right) noexcept { apply(effect, left, right); }
+
+void run_effect_with_detector(Effect& effect, double& left, double& right, double detector_level) noexcept {
+    std::visit(
+        [&](auto& value) {
+            using T = std::decay_t<decltype(value)>;
+            if constexpr (std::is_same_v<T, Compressor>) {
+                value.process_with_detector(left, right, detector_level);
+            } else {
+                apply(effect, left, right);
+            }
+        },
+        effect);
+}
+
 bool Chain::move(std::size_t from, std::size_t to) {
     if (from >= slots_.size() || to >= slots_.size()) {
         return false;

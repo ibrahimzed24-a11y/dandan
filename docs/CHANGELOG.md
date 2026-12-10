@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.19.2 — sidechain and parallel processing
+
+Added:
+
+* `Insert::sidechain`: the effect's detector reads another channel's source
+  instead of the channel it sits on. `Compressor::process_with_detector` is the
+  same compressor with its gain following a key input, which is what a sidechain
+  is.
+* `Insert::parallel`: the dry signal is summed with the processed one by the wet
+  amount instead of being replaced, so a heavily compressed parallel path stays
+  usable.
+* The processor now applies per-insert rules itself (`run_inserts`) rather than
+  handing a whole chain to the chain type, because parallel and sidechain are
+  per-insert decisions.
+* Tests: 2 new tests (344 total). A sidechain compressor on a quiet pad is pulled
+  more than 12 dB down by a loud key on another channel; a parallel compressor
+  stays within 6 dB of the dry level where the same insert in series drops it more
+  than 10 dB further.
+
 ## 0.19.1 — sends, returns, pre and post fader
 
 Added:

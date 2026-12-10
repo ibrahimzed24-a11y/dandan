@@ -28,6 +28,13 @@ struct Insert {
     bool bypassed = false;
     double wet = 1.0;   // 0 dry .. 1 fully processed
     std::optional<dsp::Effect> effect;   // a native effect, configured and ready
+    // A sidechain: the effect's detector reads this channel's source instead of
+    // the channel it is inserted on. -1 means none.
+    int sidechain = -1;
+    // Parallel processing: when true the dry signal is summed with the processed
+    // one by `wet`, instead of the processed signal replacing it. That is what
+    // makes a heavily compressed parallel bus usable.
+    bool parallel = false;
 };
 
 struct Send {
