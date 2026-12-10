@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.18.4 — insert chain and meter
+
+Added:
+
+* `Chain`: an ordered list of bypassable insert slots holding any configured
+  effect in a variant, so nothing allocates per sample and no virtual call sits in
+  the sample loop. Adding an effect and configuring it are one step, so a chain
+  cannot hold an unconfigured effect. Slots can be reordered and removed.
+* `Meter`: peak, RMS, clip count and stereo correlation of what actually passed
+  through, which is the meter the mixer channels and the master will read.
+* Tests: 2 new tests (336 total). A bypassed slot leaves the signal bit-identical,
+  a live one measurably quieter, and the meter reads the peak, RMS and correlation
+  of a known sine, counts every sample past full scale, and reports silence.
+
 ## 0.18.3 — modulation, saturation, stereo utility
 
 Added:

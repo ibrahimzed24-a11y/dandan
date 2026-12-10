@@ -2,6 +2,7 @@
 // coefficient maths: a sine goes in, the output is measured back.
 #include "genesis/core/rng.hpp"
 #include "genesis/dsp/biquad.hpp"
+#include "genesis/dsp/chain.hpp"
 #include "genesis/dsp/delay.hpp"
 #include "genesis/dsp/dynamics.hpp"
 #include "genesis/dsp/effects.hpp"
@@ -692,4 +693,83 @@ TEST(dsp, effect_settings_outside_their_range_are_refused) {
     StereoWidthSettings width;
     width.width = 9.0;
     CHECK(!width.validate(&error));
+}
+
+TEST(dsp, a_chain_runs_its_slots_in_order_and_a_bypass_is_exactly_dry) {
+    Chain chain;
+    std::string error;
+    BiquadSettings eq;
+    eq.kind = FilterKind::HighPass;
+    eq.frequency_hz = 4000.0;
+    eq.q = 0.707;
+    CHECK(chain.add<Biquad>("high pass", eq, 48000.0, &error));
+    CompressorSettings comp;
+    comp.threshold_db = -20.0;
+    comp.ratio = 4.0;
+    comp.knee_db = 0.0;
+    CHECK(chain.add<Compressor>("comp", comp, 48000.0, &error));
+    CHECK_EQ(chain.size(), static_cast<std::size_t>(2));
+    CHECK(chain.move(0, 1));
+    CHECK_EQ(chain.slot(0).name, std::string("comp"));
+    CHECK(chain.remove(1));
+    CHECK_EQ(chain.size(), static_cast<std::size_t>(1));
+
+    // Bypassing the only slot must leave the signal untouched, sample for sample.
+    chain.mutable_slot(0).bypassed = true;
+    double left = 0.3;
+    double right = -0.2;
+    chain.process(left, right);
+    CHECK_NEAR(left, 0.3, 1e-15);
+    CHECK_NEAR(right, -0.2, 1e-15);
+
+    // Only the compressor is left after the move and the remove. Processing the
+    // same sine with the slot live and with it bypassed must differ, and the live
+    // one must be quieter: that is what proves the slot actually ran.
+    auto peak_through = [&](bool bypassed) {
+        chain.mutable_slot(0).bypassed = bypassed;
+        chain.reset();
+        double peak = 0.0;
+        for (int i = 0; i < 24000; ++i) {
+            double sample = 0.5 * std::sin(kTwoPi * 200.0 * static_cast<double>(i) / 48000.0);
+            double right_sample = sample;
+            chain.process(sample, right_sample);
+            if (i > 12000) {
+                peak = std::max(peak, std::fabs(sample));
+            }
+        }
+        return peak;
+    };
+    const double live = peak_through(false);
+    const double bypassed = peak_through(true);
+    CHECK_NEAR(bypassed, 0.5, 0.01);
+    CHECK(live < bypassed * 0.6);
+}
+
+TEST(dsp, the_meter_reports_what_passed_through_it) {
+    Meter meter;
+    std::vector<double> left(4800, 0.0);
+    std::vector<double> right(4800, 0.0);
+    for (std::size_t i = 0; i < left.size(); ++i) {
+        left[i] = 0.5 * std::sin(kTwoPi * 440.0 * static_cast<double>(i) / 48000.0);
+        right[i] = left[i];
+    }
+    meter.process(left, right);
+    CHECK_EQ(meter.frames(), left.size());
+    CHECK_NEAR(meter.peak_db(), 20.0 * std::log10(0.5), 0.2);
+    CHECK_NEAR(meter.rms_db(), 10.0 * std::log10(0.125), 0.2);   // 0.5 peak sine
+    CHECK_NEAR(meter.correlation(), 1.0, 1e-9);
+    CHECK_EQ(meter.clip_count(), static_cast<std::size_t>(0));
+
+    // A channel driven past full scale is counted, not hidden.
+    Meter hot;
+    for (int i = 0; i < 100; ++i) {
+        hot.process(1.5, -1.5);
+    }
+    CHECK_EQ(hot.clip_count(), static_cast<std::size_t>(100));
+    CHECK(hot.peak_db() > 3.0);
+    CHECK_NEAR(hot.correlation(), -1.0, 1e-9);
+
+    Meter quiet;
+    quiet.process(0.0, 0.0);
+    CHECK(quiet.rms_db() < -200.0);
 }
