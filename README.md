@@ -29,11 +29,21 @@ Built and verified on Linux x86_64 with GCC 11.4 and CMake 3.22.
 | Evolution engine (mutation, locks, sections, A/B distance) | First slice implemented, tested |
 | Modulation (LFOs, step and random sources, macros, routing, CC output, rate sync) | First slice implemented, tested; melody density, bass density and arp gate are modulated, the rest is CC only |
 | Tempo map (tempo changes at bars, sample-exact placement) | Implemented, tested |
-| Musical Intelligence Layer | Not started |
-| Evolution / mutation | Not started |
-| Sampler, modulation, audio engine | Not started |
+| Built-in instrument (synth, ADSR, filter, offline render) | Not started |
+| Sampler | Not started |
 | Standalone Studio (iPlug2) | Not started — needs macOS + Xcode |
 | VST3 / AU / CLAP | Not started — needs macOS + Xcode |
+
+## What this is not, yet
+
+* No UI and no plugin shell (VST3, AU, CLAP, standalone). Those need macOS with
+  Xcode and cannot be built or verified in this environment.
+* No audio. Nothing here has been heard by ear: there is no instrument and no
+  renderer, so every claim in this README is a claim about structure, timing and
+  determinism that the tests check, not about how the music sounds.
+* No macOS or Windows build. Built and tested on Linux x86_64 only.
+* Not a finished product: `docs/KNOWN_ISSUES.md` lists every known gap, including
+  the parts of each engine that are deliberately unfinished.
 
 203 automated tests across 19 suites, 0 failures. Clean under
 AddressSanitizer + UndefinedBehaviorSanitizer with leak detection. See
