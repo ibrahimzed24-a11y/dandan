@@ -11,7 +11,7 @@ does not mean the feature is finished: the gaps are in `docs/KNOWN_ISSUES.md`.
 |---|-----------|--------|-------|
 | 1 | Generate a complete multi-channel drum pattern | Covered | `tests/integration/test_drums.cpp`, seven channels with per-step velocity and timing |
 | 2 | Edit individual steps and velocity values | Covered | `test_drums.cpp`: steps are plain data; a test edits them and measures the change in the export |
-| 3 | Genre-aware hi-hat and percussion variations | Partly | `test_drums.cpp` measures ghost notes, Euclidean hats, open hats, congas and a fill. The ten drum styles in the specification are not built; the eight melody profiles set kick and hat pulse counts only (`KNOWN_ISSUES` 54) |
+| 3 | Genre-aware hi-hat and percussion variations | Covered | `test_drums.cpp` measures ghost notes, Euclidean hats, open hats, congas and a fill; `test_profiles.cpp` measures ambient, tech house and psytrance drum styles producing different kick and hat counts, with ambient setting no clap. The styles set numbers, not sample kits (`KNOWN_ISSUES` 54) |
 | 4 | Generate a bassline in a selected key and scale | Covered | `tests/integration/test_bassline.cpp`: every note is in the key, and the octave range holds |
 | 5 | Basslines that follow changing chord progressions | Covered | `test_bassline.cpp`: downbeats land on the chord root and a repeated motif re-spells itself over the new chord |
 | 6 | Coordinated drums, bass and arpeggios | Covered | `tests/integration/test_groove.cpp`: one seed, one progression, all three layers at the same length, exported together |

@@ -66,6 +66,7 @@ AU and CLAP targets need macOS with Xcode and are not started.
 | Style profiles (eight styles as generation parameters, editable) | Implemented, tested; they change what the engines produce |
 | Drum machine (multi-channel step grid, Euclidean and polyrhythm generation, ghosts, accents, ratchets, fills, mute/solo, MIDI export) | Implemented, tested; no sample playback |
 | Bassline engine (ten types, chord-tone targeting, passing notes, octave range, rests, motifs with mutation, swing, per-slot locks) | Implemented, tested; no glide or bass presets |
+| Drum styles (the ten the specification names, as drum-machine parameters) | Implemented, tested; they set the numbers, not a sample kit |
 | Full groove generator (drums, bass and arpeggio over one key, progression, grid and swing; per-layer seeds; lock a layer and regenerate the rest; reproducible mutation) | Implemented, tested |
 | Sampler (mono sample, root note, interval playback, loop, ADSR, WAV read) | Implemented, tested, allocation-free render loop |
 | Standalone Studio (iPlug2) | Not started — needs macOS + Xcode |
@@ -88,7 +89,7 @@ AU and CLAP targets need macOS with Xcode and are not started.
 * Not a finished product: `docs/KNOWN_ISSUES.md` lists every known gap, including
   the parts of each engine that are deliberately unfinished.
 
-307 automated tests across 29 suites, 0 failures. Clean under
+309 automated tests across 29 suites, 0 failures. Clean under
 AddressSanitizer + UndefinedBehaviorSanitizer with leak detection. See
 `docs/QA.md` for the test inventory and `docs/KNOWN_ISSUES.md` for what is
 deliberately unfinished.

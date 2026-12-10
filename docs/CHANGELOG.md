@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.17.0 — the ten drum styles
+
+Added:
+
+* `profiles::DrumStyle`: the ten styles the specification names, as the numbers
+  the drum machine reads: kick feel and pulse count, hat, shaker, open hat, clap,
+  conga and tom pulses, ghost and step probability, accent, swing, velocity,
+  ratchet, fill and polyrhythm length. Tech House, Downtempo and Experimental
+  Electronic are new; the other seven match the melody profiles.
+* `apply(style, drums::Settings&)`: writes those numbers and leaves ppq, bars,
+  meter and resolution to the project.
+* Tests: 2 new tests (309 total, 29 suites), measuring that the styles produce
+  different kick and hat counts rather than only different numbers in a table.
+
 ## 0.16.1 — the groove plays
 
 Added:

@@ -295,10 +295,11 @@ as working elsewhere in the repository.
     generation time so a pattern is reproducible as data.
 53. **No pattern chaining or song arrangement.** A pattern is 1 to 64 bars of one
     grid; variations, chaining and a timeline are not built.
-54. **The drum style profiles are separate from the melody profiles.** The
-    specification lists ten drum styles (including Tech House, Downtempo and
-    Experimental Electronic) against the eight melody profiles. Only the eight
-    exist, and they only set kick and hat pulse counts and swing.
+54. **The drum styles and the melody profiles are two tables.** The specification
+    names ten styles; the melody profiles cover eight of them and the drum styles
+    cover all ten, so Tech House, Downtempo and Experimental Electronic have a
+    drum style and no melody profile. A style is also still only numbers: there is
+    no sample kit behind any of them.
 55. **No A/B comparison and no per-track regenerate-with-locks yet.** Locking
     exists in the pattern model and the evolution engine; the drum machine does
     not read it.

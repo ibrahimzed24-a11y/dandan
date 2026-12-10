@@ -9,6 +9,7 @@
 // the seed: those belong to the project, not to the style.
 #pragma once
 
+#include "genesis/drums/drums.hpp"
 #include "genesis/project/project.hpp"
 
 #include <string>
@@ -44,6 +45,40 @@ struct Profile {
     int kick_pulses = 4;           // Euclidean pulses over 16 steps
     int hat_pulses = 6;
 };
+
+// A drum style is the same idea for the drum machine: the numbers the generator
+// reads, for one of the ten styles the specification names. The melody profiles
+// above cover eight styles; this table covers all ten, because a style is not
+// only a melody.
+struct DrumStyle {
+    std::string id;    // "tech_house"
+    std::string name;  // "Tech House"
+
+    drums::KickFeel kick_feel = drums::KickFeel::FourOnFloor;
+    int kick_pulses = 4;
+    int hat_pulses = 8;
+    int shaker_pulses = 5;
+    int open_hat_every = 4;
+    int clap_pulses = 2;
+    int conga_pulses = 3;
+    int tom_pulses = 0;
+    double ghost_probability = 0.2;
+    double step_probability = 1.0;
+    double accent = 0.25;
+    double swing = 0.0;
+    int velocity = 104;
+    int ratchet = 1;
+    bool fill_last_bar = true;
+    int polyrhythm_steps = 0;
+};
+
+std::vector<DrumStyle> builtin_drum_styles();
+const DrumStyle* find_drum_style(std::string_view id);
+bool valid(const DrumStyle& style, std::string* error);
+
+// Writes the style's numbers into drum settings, leaving ppq, bars, meter and
+// resolution alone: those belong to the project.
+bool apply(const DrumStyle& style, drums::Settings& settings, std::string* error);
 
 std::vector<Profile> builtin_profiles();
 const Profile* find_profile(std::string_view id);

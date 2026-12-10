@@ -5,6 +5,7 @@
 
 #include <set>
 #include <string>
+#include <vector>
 
 using namespace genesis;
 using namespace genesis::profiles;
@@ -140,4 +141,66 @@ TEST(profiles, an_impossible_profile_is_refused_and_leaves_the_project_untouched
     broken = *find_profile("deep_house");
     broken.density = 1.5;
     CHECK(!valid(broken, &error));
+}
+
+TEST(profiles, the_ten_drum_styles_exist_validate_and_apply) {
+    const std::vector<DrumStyle> styles = builtin_drum_styles();
+    CHECK_EQ(styles.size(), static_cast<std::size_t>(10));
+    std::string error;
+    for (const auto& style : styles) {
+        CHECK(valid(style, &error));
+        CHECK(find_drum_style(style.id) != nullptr);
+        drums::Settings settings;
+        settings.bars = 2;
+        CHECK(apply(style, settings, &error));
+        CHECK_EQ(settings.hat_pulses, style.hat_pulses);
+        CHECK_EQ(settings.kick_pulses, style.kick_pulses);
+    }
+    CHECK(find_drum_style("no_such_style") == nullptr);
+    DrumStyle broken = styles.front();
+    broken.swing = 0.9;
+    CHECK(!valid(broken, &error));
+}
+
+TEST(profiles, the_drum_styles_produce_measurably_different_patterns) {
+    std::string error;
+    auto pattern_for = [&](const char* id) {
+        const DrumStyle* style = find_drum_style(id);
+        CHECK(style != nullptr);
+        drums::Settings settings;
+        settings.bars = 2;
+        if (style != nullptr) {
+            CHECK(apply(*style, settings, &error));
+        }
+        Rng rng(4);
+        return drums::generate(settings, rng);
+    };
+    const auto ambient = pattern_for("ambient");
+    const auto tech = pattern_for("tech_house");
+    const auto psy = pattern_for("psytrance");
+
+    auto hits = [](const drums::Pattern& pattern, drums::Instrument instrument) {
+        int count = 0;
+        for (const auto& channel : pattern.channels) {
+            if (channel.instrument != instrument) {
+                continue;
+            }
+            for (const auto& step : channel.steps) {
+                if (step.on) {
+                    ++count;
+                }
+            }
+        }
+        return count;
+    };
+    // Ambient is sparse, tech house and psytrance are busy, and they differ in
+    // where the weight sits rather than only in total.
+    const int ambient_total = hits(ambient, drums::Instrument::Kick) + hits(ambient, drums::Instrument::ClosedHat);
+    const int tech_total = hits(tech, drums::Instrument::Kick) + hits(tech, drums::Instrument::ClosedHat);
+    const int psy_total = hits(psy, drums::Instrument::Kick) + hits(psy, drums::Instrument::ClosedHat);
+    CHECK(ambient_total < tech_total);
+    CHECK(ambient_total < psy_total);
+    CHECK(hits(tech, drums::Instrument::ClosedHat) > hits(ambient, drums::Instrument::ClosedHat));
+    CHECK_EQ(hits(ambient, drums::Instrument::Clap), 0);   // ambient sets no clap
+    CHECK(hits(tech, drums::Instrument::Clap) > 0);
 }
