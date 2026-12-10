@@ -9,6 +9,7 @@
 //            the difference is audible rather than asserted
 #include "genesis/instrument/synth.hpp"
 #include "genesis/oscillator/oscillator.hpp"
+#include "genesis/voice/voice.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -207,6 +208,79 @@ bool render_alias(const std::string& path, Summary* summary, double* naive_alias
     return write_file(path, left, right, 1.0, summary);
 }
 
+// A short phrase played by the whole voice: oscillators, filter, both envelopes and
+// an LFO on the cutoff. This is what the three parts of the stage sound like wired
+// together, rather than each on its own.
+bool render_voice(const std::string& path, Summary* summary, double* cutoff_swing_hz) {
+    using genesis::voice::FilterMode;
+    using genesis::voice::ModDest;
+    using genesis::voice::ModSource;
+    using genesis::voice::Voice;
+    using genesis::voice::VoiceSettings;
+
+    const Wavetable table = Wavetable::preset("basic");
+    VoiceSettings settings;
+    settings.stack.sample_rate = kSampleRate;
+    settings.stack.unison = 4;
+    settings.stack.unison_detune_cents = 11.0;
+    settings.stack.unison_spread = 0.9;
+    settings.stack.wavetable_level = 0.5;
+    settings.stack.drift_cents = 4.0;
+    settings.stack.seed = 21u;
+    settings.stack.scan.mode = ScanMode::PingPong;
+    settings.stack.scan.rate_hz = 0.25;
+    settings.amp_envelope.attack_s = 0.02;
+    settings.amp_envelope.decay_s = 0.25;
+    settings.amp_envelope.sustain = 0.55;
+    settings.amp_envelope.release_s = 0.4;
+    settings.filter_envelope.attack_s = 0.01;
+    settings.filter_envelope.decay_s = 0.45;
+    settings.filter_envelope.sustain = 0.25;
+    settings.filter_envelope.release_s = 0.4;
+    settings.filter.mode = FilterMode::LowPass;
+    settings.filter.cutoff_hz = 350.0;
+    settings.filter.resonance = 0.35;
+    settings.filter.env_amount_hz = 4500.0;
+    settings.lfo1.shape = genesis::voice::LfoShape::Sine;
+    settings.lfo1.rate_hz = 0.6;
+    std::string error;
+    if (!settings.matrix.add_route({ModSource::Lfo1, ModDest::CutoffHz, 900.0}, &error)) {
+        std::fprintf(stderr, "could not build the matrix: %s\n", error.c_str());
+        return false;
+    }
+    if (!settings.validate(&error)) {
+        std::fprintf(stderr, "voice settings refused: %s\n", error.c_str());
+        return false;
+    }
+
+    const int notes[4] = {45, 52, 57, 60};
+    const double note_seconds = 1.1;
+    const std::size_t note_frames = static_cast<std::size_t>(note_seconds * kSampleRate);
+    const std::size_t tail = static_cast<std::size_t>(1.2 * kSampleRate);
+    std::vector<double> left(note_frames * 4 + tail, 0.0);
+    std::vector<double> right(left.size(), 0.0);
+
+    double swing = 0.0;
+    for (int index = 0; index < 4; ++index) {
+        Voice voice;
+        voice.prepare(settings, &table);
+        voice.note_on(notes[index], 0.85);
+        const std::size_t start = static_cast<std::size_t>(index) * note_frames;
+        const std::size_t total = note_frames + tail;
+        std::size_t done = 0;
+        while (done < total) {
+            const int block = static_cast<int>(std::min<std::size_t>(256, total - done));
+            if (done >= note_frames - 256 && done < note_frames) voice.note_off();
+            voice.render(left.data() + start + done, right.data() + start + done, block);
+            swing = std::max(swing, std::fabs(voice.modulation().cutoff_hz));
+            done += static_cast<std::size_t>(block);
+        }
+    }
+    *cutoff_swing_hz = swing;
+    fade(left, right, 0.01);
+    return write_file(path, left, right, 1.0, summary);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -232,11 +306,17 @@ int main(int argc, char** argv) {
 
     double third_at_start = 0.0;
     double third_in_middle = 0.0;
-    const bool ok = render_scan(out_dir + "/genesis-osc-scan.wav", &scan_summary, &third_at_start, &third_in_middle) &&
+    Summary voice_summary;
+    double cutoff_swing = 0.0;
+    const bool ok = render_voice(out_dir + "/genesis-voice-phrase.wav", &voice_summary, &cutoff_swing) &&
+                    render_scan(out_dir + "/genesis-osc-scan.wav", &scan_summary, &third_at_start, &third_in_middle) &&
                     render_analog(out_dir + "/genesis-osc-analog.wav", &analog_summary) &&
                     render_alias(out_dir + "/genesis-osc-alias.wav", &alias_summary, &naive_alias, &table_alias);
     if (!ok) return 1;
 
+    std::printf("voice  : %s/genesis-voice-phrase.wav, peak %.3f, rms %.3f, %d clipped\n", out_dir.c_str(),
+                voice_summary.peak, voice_summary.rms, voice_summary.clipped);
+    std::printf("         the LFO route moved the cutoff by up to %.0f Hz while the phrase played\n", cutoff_swing);
     std::printf("scan   : %s/genesis-osc-scan.wav, peak %.3f, rms %.3f, %d clipped\n", out_dir.c_str(),
                 scan_summary.peak, scan_summary.rms, scan_summary.clipped);
     std::printf("analog : %s/genesis-osc-analog.wav, peak %.3f, rms %.3f, %d clipped\n", out_dir.c_str(),

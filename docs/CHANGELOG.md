@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.19.18 — The voice (stage 3, fourth part)
+
+Added `Voice` to `engine/voice`: the oscillator stack through the filter into the
+amplifier envelope and the pan, with both envelopes, both LFOs and the modulation
+matrix running per sample. Envelope 1 is the amplifier, envelope 2 the filter's, and
+the matrix can send either envelope, either LFO, velocity, key, the mod wheel, a
+per-note random value or a constant to pitch, cutoff, resonance, level, scan
+position, pan or drive. Pitch modulation is applied once per block, which is written
+down in the header rather than glossed over.
+
+`genesis_osc` now also renders a four-note phrase played by the whole voice
+(`genesis-voice-phrase.wav`), so the stage can be heard as one instrument rather than
+as four demos.
+
+8 new tests (428 total, 38 suites): a note sounding and then reaching exactly zero,
+the amplifier envelope's attack, the filter envelope opening the filter at the start
+of a note, an LFO routed through the matrix moving the cutoff, a pitch route tuning
+the voice an octave, identical audio from identical settings, a full voice rendering
+without allocating, and refused settings.
+
 ## 0.19.17 — The modulation matrix and its LFOs (stage 3, third part)
 
 Added to `engine/voice`:

@@ -441,19 +441,30 @@ as working elsewhere in the repository.
     run reproduces. It is enough to stop unison sounding like one voice copied, and
     it is not a model of component tolerance or temperature.
 
-78. **The envelope is not wired to a voice yet.** `engine/voice` shapes nothing: the
-    oscillator stack plays at whatever level it was given, and the built-in
-    instrument still uses its own internal ADSR. Connecting the two, with the filter
-    envelope and the modulation matrix, is the rest of this stage.
+78. **Two voices exist and they are not the same voice.** `engine/voice` now plays a
+    note with the new oscillators, filter, envelopes and matrix; `engine/instrument`
+    still plays with its own single oscillator, its own ADSR and its own filter, and
+    that is what every generator still renders through. The new voice is not the
+    built-in instrument yet, so a rendered groove does not use it.
 79. **The modulation matrix is arithmetic, not a running voice.** The oscillator
     stack can be swept, detuned and layered, but nothing filters it after the fact
     and nothing modulates its parameters per sample. `engine/dsp` has biquads and
     `engine/modulation` has LFOs, steps and macros for the generators; neither is
-    attached to a voice. `engine/voice` now has a filter and a matrix of its own, but
-    nothing calls them yet.
+    attached to a voice. `engine/voice` has its own filter, matrix and voice; the
+    generator-side modulation still talks to the old instrument.
 
-80. **The filter, the envelope and the oscillators are three pieces, not a voice.**
-    Each is tested on its own and none of them calls the others: the oscillator stack
-    does not run through the filter, the filter's cutoff does not follow the
-    envelope, and `modulated_cutoff` is a function a caller has to call. Assembling
-    them into one playable voice is the last part of this stage.
+80. **A voice is one note, and there is no polyphony above it.** `Voice` plays a
+    single note: oscillators into the filter into the amplifier. A polyphonic
+    instrument needs a voice pool with allocation and stealing, which is what
+    `engine/instrument` already does for its own simpler voice and what the new voice
+    does not have yet. Nothing in the project plays these voices either: the
+    generators still render through `engine/instrument`.
+81. **Pitch modulation runs once per block, not per sample.** The matrix's pitch
+    route and pitch bend are applied at the start of each block, because moving the
+    oscillators means recomputing every unison detune ratio. At 256-frame blocks that
+    is 5.3 ms of resolution, which is fine for vibrato and audible on a fast pitch
+    envelope.
+82. **There are no presets, no glide and no voice-level modulation source.**
+    A voice is described by a `VoiceSettings` struct that nothing saves yet: no
+    preset file, no project field, no glide between notes, and no aftertouch or
+    per-voice random source beyond the one value drawn at note-on.
