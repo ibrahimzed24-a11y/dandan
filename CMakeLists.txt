@@ -1,0 +1,87 @@
+cmake_minimum_required(VERSION 3.20)
+project(genesis LANGUAGES CXX VERSION 0.1.0)
+
+# GENESIS core engine. Headless: no UI, no framework, no audio device.
+# The standalone app and the plugin shells will be clients of this library.
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type" FORCE)
+endif()
+
+option(GENESIS_WERROR "Treat compiler warnings as errors" ON)
+option(GENESIS_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+
+set(GENESIS_WARNINGS -Wall -Wextra -Wpedantic -Wshadow -Wnon-virtual-dtor)
+if(GENESIS_WERROR)
+    list(APPEND GENESIS_WARNINGS -Werror)
+endif()
+
+add_library(genesis_core STATIC
+    engine/core/src/rng.cpp
+    engine/music_theory/src/pitch.cpp
+    engine/music_theory/src/scale.cpp
+    engine/music_theory/src/chord.cpp
+    engine/music_theory/src/key.cpp
+    engine/music_theory/src/voice_leading.cpp
+    engine/pattern/src/pattern.cpp
+    engine/midi/src/sequence.cpp
+    engine/midi/src/scheduler.cpp
+    engine/midi/src/writer.cpp
+    engine/melody/src/melody.cpp
+    engine/harmony/src/harmony.cpp
+    engine/project/src/json.cpp
+    engine/project/src/project.cpp
+)
+
+target_include_directories(genesis_core PUBLIC
+    engine/core/include
+    engine/music_theory/include
+    engine/pattern/include
+    engine/midi/include
+    engine/melody/include
+    engine/harmony/include
+    engine/project/include
+)
+
+target_compile_options(genesis_core PUBLIC ${GENESIS_WARNINGS})
+
+if(GENESIS_SANITIZE)
+    target_compile_options(genesis_core PUBLIC -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(genesis_core PUBLIC -fsanitize=address,undefined)
+endif()
+
+find_package(Threads REQUIRED)
+
+add_executable(genesis_demo apps/demo/main.cpp)
+target_link_libraries(genesis_demo PRIVATE genesis_core)
+
+# Test sources are globbed so a new test file is picked up without editing this
+# file; CONFIGURE_DEPENDS re-runs CMake when the set changes.
+file(GLOB GENESIS_TEST_SOURCES CONFIGURE_DEPENDS
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/*.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/midi/*.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/*.cpp
+)
+
+add_executable(genesis_tests
+    tests/support/harness.cpp
+    tests/support/alloc_counter.cpp
+    ${GENESIS_TEST_SOURCES}
+)
+target_include_directories(genesis_tests PRIVATE tests/support)
+target_compile_definitions(genesis_tests PRIVATE GENESIS_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(genesis_tests PRIVATE genesis_core Threads::Threads)
+
+add_executable(genesis_make_golden tests/support/make_golden_main.cpp)
+target_include_directories(genesis_make_golden PRIVATE tests/support)
+target_link_libraries(genesis_make_golden PRIVATE genesis_core)
+
+enable_testing()
+add_test(NAME all COMMAND genesis_tests)
+foreach(suite rng theory pattern json project sequence scheduler writer rt generators milestone)
+    add_test(NAME ${suite} COMMAND genesis_tests ${suite})
+endforeach()

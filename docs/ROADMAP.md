@@ -1,0 +1,69 @@
+# Roadmap
+
+The blueprint's phase order (section 13) is followed literally: no phase is
+skipped, and a phase is only complete when it is implemented, tested and
+documented.
+
+## Phase 0 — Technical feasibility: partial
+
+Done: environment inspected (GCC 11.4, CMake 3.22, Linux x86_64), dependency and
+license review written (`LICENSES/THIRD_PARTY_NOTICES.md`), architecture
+documented, repository laid out.
+
+Blocked: iPlug2, VST3 SDK, AU and CLAP verification all need macOS with Xcode,
+which this environment does not have. Nothing about the plugin layer is claimed.
+
+## Phase 1 — Core engine: done
+
+Music theory library, scale and key system, pattern model, seeded
+randomisation, MIDI event model and scheduler, MIDI export, project
+serialisation, all with tests. This is what this repository contains.
+
+## Phase 2 — First playable engines: started
+
+* Melody: first slice done (monophonic, contours, phrases, motif repeat,
+  humanisation). Polyphony, tension and per-note probability outstanding.
+* Harmony: first slice done (diatonic progressions, triads to ninths, voice
+  leading). Chromatic borrowing and modulation outstanding.
+* Rhythm sequencer: not started. Target: 16/32/64 steps, Euclidean rhythms,
+  polyrhythm, swing, per-step probability, ratchets, ghost notes.
+* Arpeggiator: not started. Target: up/down/up-down/random/custom order, octave
+  range, gate, division, velocity patterns, chord-triggered input.
+* Bassline: not started. Target: root-aware, scale-aware, offbeat patterns,
+  kick avoidance, groove presets.
+
+## Phase 3 — Musical Intelligence Layer: not started
+
+A shared musical context (key, scale, active chord, bar and beat, phrase,
+register, density, tension) that the engines resolve against, so melody follows
+chords and bass follows roots instead of each engine guessing.
+
+## Phase 4 — Evolution: not started
+
+Mutation algorithms, lockable notes and motifs (the pattern model already
+carries the lock flag and regeneration already preserves locked notes),
+A/B comparison, section-aware evolution.
+
+## Phase 5 — Standalone Studio: blocked
+
+Needs macOS with Xcode (iPlug2 + iGraphics). No UI code has been written,
+because it could not be compiled or seen here.
+
+## Phase 6 — Plugin formats (VST3, AU, CLAP): blocked
+
+Same reason. The engine is already framework-independent so the adapters can be
+thin.
+
+## Phase 7 — Sampler, modulation, advanced arrangement: not started
+
+## Phase 8 — Commercial preparation: not started
+
+## Immediate next steps
+
+1. Rhythm engine with Euclidean and polyrhythmic lanes, plus tests that prove
+   step counts, accents and probability.
+2. Arpeggiator driven by the harmony engine's voicings.
+3. Bassline engine reading chord roots from the harmony spans.
+4. Musical Intelligence Layer: one shared context object, engine queries, and
+   integration tests that prove melody notes agree with the active chord.
+5. A tempo map in the scheduler so a piece can change tempo at a bar.

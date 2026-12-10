@@ -1,0 +1,85 @@
+# GENESIS — core engine
+
+Headless generative music engine for **Dandan** (working product name **GENESIS**).
+This repository contains the music engine only: music theory, generation, pattern
+model, timing, MIDI export and project files. No UI, no plugin shell, no audio
+device. Those are clients of this library, per the blueprint's architecture rule
+(`docs/PRD.md`, section 3).
+
+Built and verified on Linux x86_64 with GCC 11.4 and CMake 3.22.
+
+## Status
+
+| Area | State |
+| --- | --- |
+| Music theory: pitches, 17 scales, modes, chords, inversions, voicings, voice leading | Implemented, tested |
+| Key system: diatonic triads/sevenths derived from the scale itself | Implemented, tested |
+| Pattern model: notes, stable ids, motif lock, meter maths, validation | Implemented, tested |
+| Seeded deterministic randomness (xoshiro256**, pinned by tests) | Implemented, tested |
+| MIDI event model and compilation with note-on/note-off pairing | Implemented, tested |
+| Sample-accurate scheduler: tempo, loop, seek, stop, panic, pattern swap | Implemented, tested, allocation-free |
+| Standard MIDI File export (format 1) | Implemented, tested, golden file |
+| Project serialisation (versioned JSON, round-trip stable) | Implemented, tested |
+| Melody engine (monophonic) | First slice implemented, tested |
+| Harmony engine (progressions, voice-led voicings) | First slice implemented, tested |
+| Rhythm, arpeggiator, bassline engines | Not started |
+| Musical Intelligence Layer | Not started |
+| Evolution / mutation | Not started |
+| Sampler, modulation, audio engine | Not started |
+| Standalone Studio (iPlug2) | Not started — needs macOS + Xcode |
+| VST3 / AU / CLAP | Not started — needs macOS + Xcode |
+
+133 automated tests across 12 suites, 0 failures. Clean under
+AddressSanitizer + UndefinedBehaviorSanitizer with leak detection. See
+`docs/QA.md` for the test inventory and `docs/KNOWN_ISSUES.md` for what is
+deliberately unfinished.
+
+## Build
+
+```sh
+cmake -S . -B build
+cmake --build build -j
+cd build && ctest          # 12 suites
+./genesis_demo --seed 20261210 --key C --scale natural_minor --bpm 124 --bars 8 --out /tmp/out
+```
+
+`genesis_demo` writes `/tmp/out/genesis-demo.mid` and
+`/tmp/out/genesis-demo.project.json`. Verify them with the independent checker:
+
+```sh
+python3 tools/verify_midi.py /tmp/out/genesis-demo.mid /tmp/out/genesis-demo.project.json
+```
+
+Options: `-DGENESIS_SANITIZE=ON` for ASan/UBSan, `-DGENESIS_WERROR=OFF` to relax
+warnings. No dependencies are downloaded at configure or build time.
+
+## Layout
+
+```
+engine/core/          scalars, seeded RNG, lock-free SPSC queue
+engine/music_theory/  pitch, scale, chord, key, voice leading
+engine/pattern/       pattern and note model
+engine/midi/          events, compilation, scheduler, SMF writer
+engine/melody/        melody generator
+engine/harmony/       harmony generator
+engine/project/       JSON, project file, generation orchestration
+apps/demo/            command line driver (no UI)
+tests/                unit, midi, integration, golden files
+docs/                 PRD, architecture, API, QA, roadmap, known issues
+tools/verify_midi.py  independent MIDI + project checker (Python, stdlib only)
+```
+
+## Guarantees this core already makes
+
+* **Deterministic.** The same seed, key and settings produce byte-identical MIDI.
+  The RNG stream is pinned by tests, because changing it would silently change
+  every saved project.
+* **Scale-correct by construction.** Generators work in scale-degree space, so a
+  note cannot leave the key without the caller asking for a register that
+  contains no scale notes.
+* **Real-time safe scheduling.** `MidiScheduler::process()` performs no heap
+  allocation, no locking and no I/O; a test counts allocations around 2000
+  blocks and requires zero. Every note-on is tracked so stop, seek, loop wrap
+  and pattern swap close their notes instead of leaving them stuck.
+* **Nothing claimed without a test.** Every module above has tests; the claims in
+  this table are the ones those tests cover.
