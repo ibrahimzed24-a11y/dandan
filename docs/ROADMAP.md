@@ -45,13 +45,19 @@ register, density, tension) that the engines resolve against, so melody follows
 chords and bass follows roots instead of each engine guessing.
 
 Done: `intelligence::MusicalContext` (key, progression, metre, chord in force,
-bar/beat/phrase, chord root in the register, tension), and the melody referee
-running through it. The tension curve is printed by `genesis_render`.
+bar/beat/phrase, chord root in the register, tension, density), the melody
+referee running through it, and the groove's bassline taking its per-bar density
+from the context's tension curve (`groove::Request::context_density_lift`). The
+context can also hand a part a register window clamped inside its own register.
+The tension curve, the density multipliers and the bass notes per bar are
+printed by `genesis_render`.
 
-Outstanding: density and register are not carried by the context yet, the
-generators still take their own settings rather than resolving against it, and
-the tension measure is a heuristic (share of pitch classes outside the tonic
-triad plus a tritone penalty) with no listening behind it.
+Outstanding: the register window is built and tested but no generator asks for
+one yet; melody, arp and drums still take their own settings rather than
+resolving against the context; the arp's gate is not driven by it; and both the
+tension measure and the density lift are heuristics (share of pitch classes
+outside the tonic triad plus a tritone penalty, lifted linearly and clamped at
+1.0) with no listening behind them.
 
 ## Phase 4 — Evolution: not started
 

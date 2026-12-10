@@ -4,6 +4,7 @@
 
 #include "harness.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -178,4 +179,84 @@ TEST(musical_context, settings_that_make_no_sense_are_refused_and_leave_the_cont
     // And an unready context still answers without a chord rather than reading garbage.
     const intelligence::Moment moment = context.at(0);
     CHECK(moment.chord == nullptr);
+}
+
+// ---- density and register: the two things the context had no answer for ----
+
+TEST(musical_context, density_is_flat_until_the_context_is_asked_to_lift_it) {
+    intelligence::MusicalContext context = context_in_4_4();
+    // Default: no lift, so every bar asks for exactly the base density.
+    for (int bar = 0; bar < 4; ++bar) {
+        CHECK_NEAR(context.density_multiplier(bar), 1.0, 1e-12);
+    }
+    const intelligence::Moment first = context.at(0);
+    CHECK_NEAR(first.density, 0.5, 1e-12);   // the settings default
+    const auto curve = context.density_curve(4);
+    CHECK_EQ(curve.size(), std::size_t{4});
+    for (const double value : curve) {
+        CHECK_NEAR(value, 1.0, 1e-12);
+    }
+    CHECK(context.density_curve(0).empty());
+}
+
+TEST(musical_context, a_bar_further_from_the_tonic_asks_for_more_notes) {
+    intelligence::ContextSettings settings;
+    settings.ppq = 960;
+    settings.beats_per_bar = 4;
+    settings.beat_unit = 4;
+    settings.phrase_bars = 2;
+    settings.density = 0.5;
+    settings.tension_lift = 0.5;
+    intelligence::MusicalContext context;
+    std::string error;
+    CHECK(context.prepare(c_major(), four_chords(), settings, &error));
+    CHECK(error.empty());
+    // Bar 1 is the tonic triad: tension 0, so the multiplier stays at 1.
+    CHECK_NEAR(context.density_multiplier(0), 1.0, 1e-12);
+    // Bar 3 is the subdominant, which is not the tonic triad: it asks for more.
+    CHECK(context.density_multiplier(2) > 1.0);
+    CHECK(context.density_multiplier(3) > 1.0);
+    // And the lift follows the tension it was given, not a fixed number.
+    CHECK_NEAR(context.density_multiplier(2), 1.0 + 0.5 * context.at(2 * 4 * 960).tension, 1e-12);
+    // The resolved density at a moment is the base density times that bar's lift.
+    const intelligence::Moment tense = context.at(2 * 4 * 960);
+    CHECK_NEAR(tense.density, std::min(1.0, 0.5 * context.density_multiplier(2)), 1e-12);
+    CHECK(tense.density > context.at(0).density);
+}
+
+TEST(musical_context, density_settings_out_of_range_are_refused) {
+    intelligence::MusicalContext context;
+    std::string error;
+    intelligence::ContextSettings settings;
+    settings.density = 1.5;
+    CHECK(!context.prepare(c_major(), four_chords(), settings, &error));
+    CHECK(error.find("density") != std::string::npos);
+    settings.density = 0.5;
+    settings.tension_lift = -0.1;
+    error.clear();
+    CHECK(!context.prepare(c_major(), four_chords(), settings, &error));
+    CHECK(error.find("tension_lift") != std::string::npos);
+    settings.tension_lift = 1.0;
+    CHECK(context.prepare(c_major(), four_chords(), settings, &error));
+}
+
+TEST(musical_context, a_part_register_is_its_own_window_clamped_inside_the_context_register) {
+    const intelligence::MusicalContext context = context_in_4_4();   // 36..84
+    const intelligence::PartRegister inside = context.register_for(60, 72);
+    CHECK_EQ(inside.low_pitch, 60);
+    CHECK_EQ(inside.high_pitch, 72);
+    // Two octaves up leaves the context register, so the window stops at its ceiling.
+    const intelligence::PartRegister high = context.register_for(60, 72, 2);
+    CHECK_EQ(high.low_pitch, 84);
+    CHECK_EQ(high.high_pitch, 84);
+    // And a window below the floor is raised to it.
+    const intelligence::PartRegister low = context.register_for(24, 48);
+    CHECK_EQ(low.low_pitch, 36);
+    CHECK_EQ(low.high_pitch, 48);
+    // One octave down of a window already at the floor collapses to the floor, not
+    // to an inverted window.
+    const intelligence::PartRegister floor = context.register_for(36, 48, -1);
+    CHECK_EQ(floor.low_pitch, 36);
+    CHECK_EQ(floor.high_pitch, 36);
+    CHECK(floor.high_pitch >= floor.low_pitch);
 }

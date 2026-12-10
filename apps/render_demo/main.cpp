@@ -53,6 +53,7 @@ struct Options {
     std::string arp_preset = "pluck";
     std::string drum_preset = "perc";
     bool old_instrument = false;
+    double context_lift = 0.0;       // how much the shared context's tension lifts bass density
 };
 
 void usage() {
@@ -73,6 +74,7 @@ void usage() {
         "  --bass-preset NAME  voice preset for the bass part (default acid_bass)\n"
         "  --arp-preset NAME   voice preset for the arp part (default pluck)\n"
         "  --drum-preset NAME  voice preset for the drum part (default perc)\n"
+        "  --context-lift X  let the shared context lift bass density by tension (0..1)\n"
         "  --old-instrument  play every part with the old synth instead of the voice\n");
 }
 
@@ -198,6 +200,8 @@ int main(int argc, char** argv) {
             options.arp_preset = next("--arp-preset");
         } else if (flag == "--drum-preset") {
             options.drum_preset = next("--drum-preset");
+        } else if (flag == "--context-lift") {
+            options.context_lift = std::atof(next("--context-lift"));
         } else if (flag == "--old-instrument") {
             options.old_instrument = true;
         } else if (flag == "--bass") {
@@ -293,6 +297,7 @@ int main(int argc, char** argv) {
         request.arp.division = 4;
         request.arp.gate = 0.4;
         request.arp_octaves = 1;
+        request.context_density_lift = options.context_lift;
         if (!request.validate(&error)) {
             std::fprintf(stderr, "groove request invalid: %s\n", error.c_str());
             return 1;
@@ -321,6 +326,33 @@ int main(int argc, char** argv) {
                             moment.chord != nullptr ? genesis::theory::chord_name(moment.chord->chord).c_str() : "-");
             }
             std::printf("\n");
+            // The same context, now asked for density: one multiplier per bar on the
+            // bass's own density, and what the bass actually wrote per bar.
+            genesis::intelligence::ContextSettings density_settings = context_settings;
+            density_settings.density = request.bass.density;
+            density_settings.tension_lift = options.context_lift;
+            genesis::intelligence::MusicalContext density_context;
+            if (density_context.prepare(request.key, groove.progression, density_settings, &error)) {
+                std::printf("density x   :");
+                for (int bar = 0; bar < options.bars; ++bar) {
+                    std::printf(" %d:%.2f", bar + 1, density_context.density_multiplier(bar));
+                }
+                std::printf("\n");
+            }
+            {
+                const genesis::Tick bar_ticks = static_cast<genesis::Tick>(request.beats_per_bar) *
+                                                genesis::ticks_per_beat(request.ppq, request.beat_unit);
+                std::vector<int> per_bar(static_cast<std::size_t>(options.bars), 0);
+                for (const auto& note : groove.bass.notes) {
+                    const std::size_t index = bar_ticks > 0 ? static_cast<std::size_t>(note.start / bar_ticks) : 0;
+                    if (index < per_bar.size()) ++per_bar[index];
+                }
+                std::printf("bass notes  :");
+                for (int bar = 0; bar < options.bars; ++bar) {
+                    std::printf(" %d:%d", bar + 1, per_bar[static_cast<std::size_t>(bar)]);
+                }
+                std::printf("\n");
+            }
         }
         genesis::midi::MidiSequence built;
         built.ppq = request.ppq;

@@ -71,6 +71,10 @@ struct Request {
     // only the octave spread has to be decided here.
     int arp_octaves = 1;
 
+    // How much the shared context's tension lifts the bass density, bar by bar.
+    // 0 leaves the bass exactly as it was: the curve is all 1.0 and is not passed.
+    double context_density_lift = 0.0;
+
     bool validate(std::string* error) const;
 };
 

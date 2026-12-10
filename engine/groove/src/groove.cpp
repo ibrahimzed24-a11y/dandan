@@ -2,6 +2,9 @@
 
 #include <algorithm>
 #include <string>
+#include <vector>
+
+#include "genesis/intelligence/context.hpp"
 
 namespace genesis::groove {
 
@@ -74,6 +77,9 @@ bool Request::validate(std::string* error) const {
     if (bpm < 20.0 || bpm > 300.0) return fail("groove bpm out of range");
     if (swing < 0.0 || swing > 0.75) return fail("groove swing must be in [0, 0.75]");
     if (arp_octaves < 1 || arp_octaves > 4) return fail("groove arp octaves must be 1..4");
+    if (context_density_lift < 0.0 || context_density_lift > 1.0) {
+        return fail("groove context_density_lift must be in [0,1]");
+    }
     if (!drums::validate(drums, error)) return false;
     if (!bass.validate(error)) return false;
     if (!arp.validate(error)) return false;
@@ -108,6 +114,32 @@ void apply_shared_state(const Request& request, drums::Settings& drums, bassline
     arp.beats_per_bar = request.beats_per_bar;
     arp.beat_unit = request.beat_unit;
     arp.octaves = request.arp_octaves;
+}
+
+}  // namespace
+
+namespace {
+
+// The density curve the shared context asks for, or empty when the caller did not
+// ask for one. Empty means the bass generator is called exactly as it was before
+// the context existed, so an old project regenerates byte for byte.
+std::vector<double> context_density(const Request& request, const harmony::Progression& progression,
+                                    double bass_density) {
+    if (request.context_density_lift <= 0.0) {
+        return {};
+    }
+    intelligence::ContextSettings settings;
+    settings.ppq = request.ppq;
+    settings.beats_per_bar = request.beats_per_bar;
+    settings.beat_unit = request.beat_unit;
+    settings.phrase_bars = 4;
+    settings.density = bass_density;
+    settings.tension_lift = request.context_density_lift;
+    intelligence::MusicalContext context;
+    if (!context.prepare(request.key, progression, settings, nullptr)) {
+        return {};
+    }
+    return context.density_curve(request.bars);
 }
 
 }  // namespace
@@ -149,11 +181,13 @@ Groove generate(const Request& request, const Groove* previous, const Locks& loc
         out.drums = drums::generate(drum_settings, rng);
     }
 
+    const std::vector<double> density = context_density(request, out.progression, bass_settings.density);
     if (keep_bass) {
         out.bass = previous->bass;
     } else {
         Rng rng(layer_seed(request.seed, Layer::Bass));
-        out.bass = bassline::generate(request.key, out.progression, bass_settings, rng);
+        out.bass = bassline::generate(request.key, out.progression, bass_settings, rng,
+                                      density.empty() ? nullptr : &density);
     }
 
     if (keep_arp) {
@@ -184,9 +218,12 @@ Groove mutate_layer(const Groove& current, const Request& request, Layer layer, 
         case Layer::Drums:
             out.drums = drums::generate(drum_settings, rng);
             break;
-        case Layer::Bass:
-            out.bass = bassline::generate(current.key, progression, bass_settings, rng);
+        case Layer::Bass: {
+            const std::vector<double> density = context_density(request, progression, bass_settings.density);
+            out.bass = bassline::generate(current.key, progression, bass_settings, rng,
+                                          density.empty() ? nullptr : &density);
             break;
+        }
         case Layer::Arp:
             out.arp = arpeggiator::generate_progression(progression, arp_settings, rng);
             break;

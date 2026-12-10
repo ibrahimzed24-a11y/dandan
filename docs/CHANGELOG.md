@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.19.26 — The context carries density and register, and the bass asks for them
+
+`intelligence::ContextSettings` gained `density` (the density the context is asking for,
+0..1) and `tension_lift` (how much a bar's tension raises it, 0..1, default 0). A
+`Moment` now reports the resolved density at its tick, `density_multiplier(bar)` gives the
+per-bar multiplier a generator can apply to its own density, `density_curve(bars)` gives
+the whole shape, and `register_for(low, high, octaves)` returns a `PartRegister` clamped
+inside the context's register instead of an inverted window at the edges.
+
+The groove generator resolves its bass through the context. `groove::Request` gained
+`context_density_lift`; when it is above zero the groove builds a context over the
+progression it just generated and passes the curve to the bassline engine's per-bar
+density, which that engine already accepted. At zero the curve is never built and the
+bassline is called exactly as before, which the tests pin byte for byte, and a render at
+the default settings is identical to the previous build's (same WAV hash).
+
+Measured on the 8-bar groove in A natural minor, seed 20261210, 124 bpm:
+
+* lift 0: density multipliers all 1.00, 104 bass notes, master peak 0.891, RMS 0.0996,
+  bass channel -12.7/-30.9 dB, master fader +10.8 dB.
+* lift 0.5: multipliers 1.00 on the tonic bars and 1.12/1.23 elsewhere, 122 bass notes
+  (+18), master peak 0.891, RMS 0.0985, bass channel -11.0/-30.2 dB, master fader
+  +10.1 dB.
+* lift 1.0: 123 bass notes. The lift saturates because a slot's probability clamps at 1.
+
+`genesis_render` prints the density multiplier and the bass notes per bar, and takes
+`--context-lift X`.
+
+7 new tests (475 total, 43 suites).
+
 ## 0.19.25 — The shared musical context
 
 Added `intelligence::MusicalContext`: one object every engine can ask what is happening at

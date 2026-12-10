@@ -25,6 +25,8 @@ bool ContextSettings::validate(std::string* error) const {
     if (low_pitch < 0 || low_pitch > 127) return fail(error, "context low_pitch must be 0..127");
     if (high_pitch < 0 || high_pitch > 127) return fail(error, "context high_pitch must be 0..127");
     if (high_pitch < low_pitch) return fail(error, "context high_pitch must not be below low_pitch");
+    if (density < 0.0 || density > 1.0) return fail(error, "context density must be in [0,1]");
+    if (tension_lift < 0.0 || tension_lift > 1.0) return fail(error, "context tension_lift must be in [0,1]");
     return true;
 }
 
@@ -77,7 +79,40 @@ Moment MusicalContext::at(Tick tick) const {
             moment.bass_root = theory::root_midi_at_or_above(moment.chord->chord, settings_.low_pitch);
         }
     }
+    moment.density = std::clamp(settings_.density * (1.0 + settings_.tension_lift * moment.tension), 0.0, 1.0);
     return moment;
+}
+
+double MusicalContext::density_multiplier(int bar) const {
+    if (settings_.tension_lift <= 0.0) {
+        return 1.0;
+    }
+    const Tick bar_ticks = genesis::ticks_per_bar(settings_.ppq, settings_.beats_per_bar, settings_.beat_unit);
+    const Tick tick = bar_ticks > 0 ? static_cast<Tick>(bar) * bar_ticks : 0;
+    return std::clamp(1.0 + settings_.tension_lift * at(tick).tension, 0.25, 2.0);
+}
+
+std::vector<double> MusicalContext::density_curve(int bars) const {
+    std::vector<double> curve;
+    if (bars <= 0) {
+        return curve;
+    }
+    curve.reserve(static_cast<std::size_t>(bars));
+    for (int bar = 0; bar < bars; ++bar) {
+        curve.push_back(density_multiplier(bar));
+    }
+    return curve;
+}
+
+PartRegister MusicalContext::register_for(int low_pitch, int high_pitch, int octave_offset) const {
+    const int shift = 12 * octave_offset;
+    PartRegister window;
+    window.low_pitch = std::clamp(low_pitch + shift, settings_.low_pitch, settings_.high_pitch);
+    window.high_pitch = std::clamp(high_pitch + shift, settings_.low_pitch, settings_.high_pitch);
+    if (window.high_pitch < window.low_pitch) {
+        window.high_pitch = window.low_pitch;
+    }
+    return window;
 }
 
 }  // namespace genesis::intelligence

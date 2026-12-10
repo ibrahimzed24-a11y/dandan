@@ -16,6 +16,7 @@
 #include "genesis/theory/key.hpp"
 
 #include <string>
+#include <vector>
 
 namespace genesis::intelligence {
 
@@ -26,8 +27,16 @@ struct ContextSettings {
     int phrase_bars = 4;   // where a phrase starts over
     int low_pitch = 36;    // the register the context covers
     int high_pitch = 84;
+    double density = 0.5;       // the note density the context is asking for, 0..1
+    double tension_lift = 0.0;  // how much a bar's tension raises that density, 0..1
 
     bool validate(std::string* error) const;
+};
+
+// A pitch window a part may write in, always inside the context's register.
+struct PartRegister {
+    int low_pitch = 0;
+    int high_pitch = 127;
 };
 
 // One instant, resolved.
@@ -40,6 +49,7 @@ struct Moment {
     const harmony::ChordSpan* chord = nullptr;   // null past the end of the progression
     int bass_root = -1;      // the chord root at or above the context's low pitch
     double tension = 0.0;    // 0 at the tonic triad, rising with distance from it
+    double density = 0.5;    // the density asked for here: base density lifted by tension
 };
 
 class MusicalContext {
@@ -59,6 +69,17 @@ public:
     // tonic triad does not contain, plus a penalty for a tritone anywhere inside it.
     // A plain measure, not a claim about how tense it sounds.
     static double tension_of(const theory::Key& key, const theory::Chord& chord);
+
+    // Density as a per-bar multiplier on a part's own density setting: 1.0 everywhere
+    // when `tension_lift` is 0, above 1.0 on bars whose chord is far from the tonic.
+    // This is the shape a generator that already takes a per-bar density can use, and
+    // 1.0 everywhere means a generator that ignores it produces exactly what it did.
+    double density_multiplier(int bar) const;
+    std::vector<double> density_curve(int bars) const;
+
+    // The window a part gets inside the context register: its own window moved by
+    // `octave_offset` octaves and clamped to the context's low and high pitch.
+    PartRegister register_for(int low_pitch, int high_pitch, int octave_offset = 0) const;
 
 private:
     theory::Key key_{};

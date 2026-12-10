@@ -302,3 +302,78 @@ TEST(groove, an_impossible_request_is_refused_before_anything_is_generated) {
     request.bass.octave_high = 2;
     CHECK(!request.validate(&error));
 }
+
+// ---- the shared context's density curve reaching the bass ----
+
+namespace {
+
+int bass_notes_in_bar(const pattern::Pattern& bass, int bar, int ppq, int beats_per_bar, int beat_unit) {
+    const Tick bar_ticks = static_cast<Tick>(beats_per_bar) * ticks_per_beat(ppq, beat_unit);
+    int count = 0;
+    for (const auto& note : bass.notes) {
+        if (bar_ticks > 0 && note.start / bar_ticks == static_cast<Tick>(bar)) ++count;
+    }
+    return count;
+}
+
+Request eight_bar_request() {
+    Request request = groove_request();
+    request.bars = 8;
+    request.harmony.bars = 8;
+    request.drums.bars = 8;
+    request.bass = bassline::preset(bassline::BassType::Rolling);
+    return request;
+}
+
+}  // namespace
+
+TEST(groove, a_zero_context_lift_leaves_the_bass_exactly_as_it_was) {
+    // The lift defaults to 0 and, at 0, the context is never consulted: the same
+    // request twice, and a request that sets 0 explicitly, all give one bass line.
+    const Request request = eight_bar_request();
+    const Groove plain = generate(request);
+    Request explicit_zero = request;
+    explicit_zero.context_density_lift = 0.0;
+    const Groove zero = generate(explicit_zero);
+    CHECK(notes_fingerprint(plain.bass) == notes_fingerprint(zero.bass));
+    CHECK_EQ(plain.bass.notes.size(), zero.bass.notes.size());
+}
+
+TEST(groove, a_context_lift_puts_more_bass_notes_on_the_tense_bars) {
+    const Request request = eight_bar_request();
+    Request lifted = request;
+    lifted.context_density_lift = 0.5;
+    const Groove plain = generate(request);
+    const Groove dense = generate(lifted);
+
+    const int tonic_bar_plain = bass_notes_in_bar(plain.bass, 0, request.ppq, request.beats_per_bar, request.beat_unit);
+    const int tonic_bar_dense = bass_notes_in_bar(dense.bass, 0, request.ppq, request.beats_per_bar, request.beat_unit);
+    CHECK_EQ(tonic_bar_plain, tonic_bar_dense);   // the tonic bar has nothing to lift
+
+    // Bars 3 and 4 carry the chords furthest from the tonic in this progression.
+    int tense_plain = 0;
+    int tense_dense = 0;
+    for (int bar = 2; bar < 4; ++bar) {
+        tense_plain += bass_notes_in_bar(plain.bass, bar, request.ppq, request.beats_per_bar, request.beat_unit);
+        tense_dense += bass_notes_in_bar(dense.bass, bar, request.ppq, request.beats_per_bar, request.beat_unit);
+    }
+    CHECK(tense_dense > tense_plain);
+    CHECK(dense.bass.notes.size() > plain.bass.notes.size());
+    // Measured on this request: 24 notes across the two tense bars become 32, and the
+    // whole eight bars go from 104 to 122. Pinned so a change has to be seen.
+    CHECK_EQ(tense_plain, 24);
+    CHECK_EQ(tense_dense, 32);
+    CHECK_EQ(plain.bass.notes.size(), std::size_t{104});
+    CHECK_EQ(dense.bass.notes.size(), std::size_t{122});
+}
+
+TEST(groove, a_context_lift_outside_its_range_is_refused) {
+    Request request = groove_request();
+    request.context_density_lift = 1.5;
+    std::string error;
+    CHECK(!request.validate(&error));
+    CHECK(error.find("context_density_lift") != std::string::npos);
+    request.context_density_lift = 0.5;
+    error.clear();
+    CHECK(request.validate(&error));
+}

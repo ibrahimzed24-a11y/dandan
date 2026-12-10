@@ -504,12 +504,28 @@ as working elsewhere in the repository.
     that part sits in the mix. The printed RMS numbers and the drum fader are the
     measurements that do.
 
-85. **The shared context carries harmony, not density or register, and one engine uses
-    it.** `intelligence::MusicalContext` answers the chord in force, the bar, beat and
-    phrase, the chord root in the register, and a tension value. It does not carry a
-    density target or a register band, so the melody, bass, arp and drum engines still
-    take their own settings and work out their own bar counting. The only engine that
-    resolves through the context today is the melody referee, which is what makes the
-    claim "one source of truth" true for one caller and not for the rest. Tension is a
-    heuristic - the share of a chord's pitch classes outside the tonic triad plus a
-    tritone penalty - and nobody has judged whether it matches what a listener hears.
+85. **Two engines ask the shared context, the rest still guess.** `intelligence::MusicalContext`
+    answers the chord in force, the bar, beat and phrase, the chord root in the register, a
+    tension value and now a density. Two callers use it: the melody referee, and the
+    groove's bassline, which takes a per-bar density multiplier built from the tension
+    curve. Melody, arpeggiator and drums still take their own settings and count their own
+    bars. Tension is a heuristic - the share of a chord's pitch classes outside the tonic
+    triad plus a tritone penalty - and nobody has judged whether it matches what a listener
+    hears.
+
+86. **The density lift is a straight line with a ceiling, and it only bites where the bass
+    writes fresh cells.** `density_multiplier(bar)` is `1 + tension_lift * tension`, and a
+    slot's probability is clamped at 1.0, so the lift saturates: on the 8-bar groove, a lift
+    of 0.5 takes the bass from 104 notes to 122 and a lift of 1.0 to 123. The bassline
+    repeats its first phrase as a motif, so the curve changes the bars it generates and the
+    repeated phrases inherit those notes rather than being lifted again; the tonic bars
+    stayed at 14 notes at every lift because their tension is 0. What is not true: that a
+    denser bar sounds better, or that the curve is the right shape. The line is a
+    convenience, not a musical judgement, and nobody has listened to the pair.
+
+87. **The register window exists and nothing asks for it.** `MusicalContext::register_for()`
+    returns a part's pitch window moved by whole octaves and clamped inside the context's
+    register, and the unit tests prove the clamping (including that a window pushed past the
+    floor collapses instead of inverting). No generator calls it yet: the melody, bass, arp
+    and drums still carry their own `low_pitch`/`high_pitch`, so "the context owns the
+    register" is not true of any renderer today.
