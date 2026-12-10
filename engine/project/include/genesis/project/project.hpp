@@ -12,6 +12,7 @@
 
 #include "genesis/arpeggiator/arpeggiator.hpp"
 #include "genesis/bassline/bassline.hpp"
+#include "genesis/drums/drums.hpp"
 #include "genesis/core/types.hpp"
 #include "genesis/harmony/harmony.hpp"
 #include "genesis/intelligence/intelligence.hpp"
@@ -48,6 +49,7 @@ struct Project {
     rhythm::Settings rhythm;
     arpeggiator::Settings arpeggiator;
     bassline::Settings bassline;
+    drums::Settings drums;
     intelligence::Settings intelligence;
     modulation::Settings modulation;
 

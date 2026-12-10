@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.17.1 — the bassline settings are saved
+## 0.17.1 — the bassline and drum settings are saved
 
 Fixed:
 
@@ -10,7 +10,12 @@ Fixed:
   settings reset to their defaults while the pattern still claimed to be the type
   that was chosen. An unknown type name in a file is reported as a warning and
   leaves the loaded type alone.
-* Tests: 1 new test (310 total), a project round trip of every new field.
+* The drum machine's settings are in the project file as well: resolution, swing,
+  kick feel and every pulse count, the probabilities, accent, velocity, ratchet,
+  fill and polyrhythm length. `drums::kick_feel_name` and `parse_kick_feel` make
+  the kick feel a readable name in the file.
+* Tests: 2 new tests (311 total), a project round trip of every new field, and the
+  reloaded drum settings generating the same pattern as the original.
 
 ## 0.17.0 — the ten drum styles
 

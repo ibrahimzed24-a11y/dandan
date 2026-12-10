@@ -4,6 +4,7 @@
 #include "genesis/drums/drums.hpp"
 #include "genesis/midi/scheduler.hpp"
 #include "genesis/midi/sequence.hpp"
+#include "genesis/project/project.hpp"
 #include "harness.hpp"
 
 #include <algorithm>
@@ -321,4 +322,66 @@ TEST(drums, playing_the_exported_grid_allocates_nothing_and_leaves_no_notes_held
     CHECK(scheduler.stats().note_ons > 0);
     CHECK_EQ(scheduler.stats().note_ons, scheduler.stats().note_offs);
     CHECK_EQ(scheduler.stats().note_ons_dropped, static_cast<std::uint64_t>(0));
+}
+
+TEST(drums, the_settings_survive_a_project_round_trip) {
+    project::Project project;
+    project.seed = 20261210;
+    project.drums.bars = 4;
+    project.drums.resolution = 4;
+    project.drums.swing = 0.12;
+    project.drums.kick_feel = KickFeel::Broken;
+    project.drums.kick_pulses = 5;
+    project.drums.hat_pulses = 11;
+    project.drums.shaker_pulses = 9;
+    project.drums.open_hat_every = 2;
+    project.drums.snare_pulses = 3;
+    project.drums.clap_pulses = 4;
+    project.drums.tom_pulses = 2;
+    project.drums.conga_pulses = 6;
+    project.drums.ghost_probability = 0.4;
+    project.drums.step_probability = 0.9;
+    project.drums.accent = 0.3;
+    project.drums.velocity = 110;
+    project.drums.ratchet = 2;
+    project.drums.fill_last_bar = false;
+    project.drums.polyrhythm_steps = 12;
+
+    const std::string saved = project::to_json(project);
+    project::Project loaded;
+    std::string error;
+    std::vector<std::string> warnings;
+    CHECK(project::from_json(saved, loaded, &error, &warnings));
+    CHECK(warnings.empty());
+    CHECK_EQ(loaded.drums.bars, 4);
+    CHECK_EQ(loaded.drums.resolution, 4);
+    CHECK_NEAR(loaded.drums.swing, 0.12, 1e-9);
+    CHECK_EQ(static_cast<int>(loaded.drums.kick_feel), static_cast<int>(KickFeel::Broken));
+    CHECK_EQ(loaded.drums.kick_pulses, 5);
+    CHECK_EQ(loaded.drums.hat_pulses, 11);
+    CHECK_EQ(loaded.drums.shaker_pulses, 9);
+    CHECK_EQ(loaded.drums.open_hat_every, 2);
+    CHECK_EQ(loaded.drums.clap_pulses, 4);
+    CHECK_EQ(loaded.drums.tom_pulses, 2);
+    CHECK_EQ(loaded.drums.conga_pulses, 6);
+    CHECK_NEAR(loaded.drums.ghost_probability, 0.4, 1e-9);
+    CHECK_NEAR(loaded.drums.step_probability, 0.9, 1e-9);
+    CHECK_EQ(loaded.drums.velocity, 110);
+    CHECK_EQ(loaded.drums.ratchet, 2);
+    CHECK(!loaded.drums.fill_last_bar);
+    CHECK_EQ(loaded.drums.polyrhythm_steps, 12);
+    CHECK_EQ(project::to_json(loaded), saved);
+
+    // And the settings that came back generate the same pattern.
+    Rng a(3);
+    Rng b(3);
+    const auto first = generate(project.drums, a);
+    const auto second = generate(loaded.drums, b);
+    CHECK_EQ(first.channels.size(), second.channels.size());
+    for (std::size_t c = 0; c < first.channels.size(); ++c) {
+        for (std::size_t i = 0; i < first.channels[c].steps.size(); ++i) {
+            CHECK_EQ(first.channels[c].steps[i].on, second.channels[c].steps[i].on);
+            CHECK_EQ(first.channels[c].steps[i].velocity, second.channels[c].steps[i].velocity);
+        }
+    }
 }

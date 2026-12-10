@@ -12,7 +12,9 @@
 #include "genesis/pattern/pattern.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace genesis::drums {
@@ -73,6 +75,9 @@ struct Pattern {
 };
 
 enum class KickFeel : std::uint8_t { FourOnFloor = 0, Offbeat, Broken, HalfTime, DoubleTime };
+
+std::string kick_feel_name(KickFeel feel);
+std::optional<KickFeel> parse_kick_feel(std::string_view name);
 
 struct Settings {
     int ppq = kDefaultPpq;

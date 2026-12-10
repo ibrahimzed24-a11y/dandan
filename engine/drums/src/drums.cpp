@@ -44,6 +44,27 @@ void place(Channel& channel, const std::vector<bool>& grid, int velocity) {
 
 }  // namespace
 
+std::string kick_feel_name(KickFeel feel) {
+    switch (feel) {
+        case KickFeel::FourOnFloor: return "four_on_floor";
+        case KickFeel::Offbeat: return "offbeat";
+        case KickFeel::Broken: return "broken";
+        case KickFeel::HalfTime: return "half_time";
+        case KickFeel::DoubleTime: return "double_time";
+    }
+    return "four_on_floor";
+}
+
+std::optional<KickFeel> parse_kick_feel(std::string_view name) {
+    for (const KickFeel feel : {KickFeel::FourOnFloor, KickFeel::Offbeat, KickFeel::Broken, KickFeel::HalfTime,
+                                KickFeel::DoubleTime}) {
+        if (kick_feel_name(feel) == name) {
+            return feel;
+        }
+    }
+    return std::nullopt;
+}
+
 std::string instrument_name(Instrument instrument) {
     switch (instrument) {
         case Instrument::Kick: return "Kick";

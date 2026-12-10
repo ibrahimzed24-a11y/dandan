@@ -180,6 +180,33 @@ json::Value bassline_to_json(const bassline::Settings& settings) {
     return out;
 }
 
+json::Value drums_to_json(const drums::Settings& settings) {
+    Value out = Value::object();
+    out.set("ppq", Value::integer(settings.ppq));
+    out.set("bars", Value::integer(settings.bars));
+    out.set("beats_per_bar", Value::integer(settings.beats_per_bar));
+    out.set("beat_unit", Value::integer(settings.beat_unit));
+    out.set("resolution", Value::integer(settings.resolution));
+    out.set("swing", Value::number(settings.swing));
+    out.set("kick_feel", Value::string(drums::kick_feel_name(settings.kick_feel)));
+    out.set("kick_pulses", Value::integer(settings.kick_pulses));
+    out.set("hat_pulses", Value::integer(settings.hat_pulses));
+    out.set("shaker_pulses", Value::integer(settings.shaker_pulses));
+    out.set("open_hat_every", Value::integer(settings.open_hat_every));
+    out.set("snare_pulses", Value::integer(settings.snare_pulses));
+    out.set("clap_pulses", Value::integer(settings.clap_pulses));
+    out.set("tom_pulses", Value::integer(settings.tom_pulses));
+    out.set("conga_pulses", Value::integer(settings.conga_pulses));
+    out.set("ghost_probability", Value::number(settings.ghost_probability));
+    out.set("step_probability", Value::number(settings.step_probability));
+    out.set("accent", Value::number(settings.accent));
+    out.set("velocity", Value::integer(settings.velocity));
+    out.set("ratchet", Value::integer(settings.ratchet));
+    out.set("fill_last_bar", Value::boolean(settings.fill_last_bar));
+    out.set("polyrhythm_steps", Value::integer(settings.polyrhythm_steps));
+    return out;
+}
+
 json::Value intelligence_to_json(const intelligence::Settings& settings) {
     Value out = Value::object();
     out.set("enabled", Value::boolean(settings.enabled));
@@ -570,6 +597,7 @@ std::string to_json(const Project& project) {
     engines.set("rhythm", rhythm_to_json(project.rhythm));
     engines.set("arpeggiator", arpeggiator_to_json(project.arpeggiator));
     engines.set("bassline", bassline_to_json(project.bassline));
+    engines.set("drums", drums_to_json(project.drums));
     engines.set("intelligence", intelligence_to_json(project.intelligence));
     engines.set("modulation", modulation_to_json(project.modulation));
     root.set("engines", std::move(engines));
@@ -858,6 +886,44 @@ bool from_json(std::string_view text, Project& out, std::string* error, std::vec
                              "phrase_bars", "motif_repeat", "mutation", "swing"},
                             "engines.bassline.", warnings);
         }
+        if (const Value* drum = engines->find("drums"); drum != nullptr && drum->is_object()) {
+            auto& s = project.drums;
+            read_int(*drum, "ppq", s.ppq);
+            read_int(*drum, "bars", s.bars);
+            read_int(*drum, "beats_per_bar", s.beats_per_bar);
+            read_int(*drum, "beat_unit", s.beat_unit);
+            read_int(*drum, "resolution", s.resolution);
+            read_double(*drum, "swing", s.swing);
+            if (const Value* feel = drum->find("kick_feel"); feel != nullptr && feel->is_string()) {
+                if (const auto found_feel = drums::parse_kick_feel(feel->as_string()); found_feel.has_value()) {
+                    s.kick_feel = *found_feel;
+                } else {
+                    warnings->push_back("engines.drums.kick_feel: unknown kick feel \"" + feel->as_string() + "\"");
+                }
+            }
+            read_int(*drum, "kick_pulses", s.kick_pulses);
+            read_int(*drum, "hat_pulses", s.hat_pulses);
+            read_int(*drum, "shaker_pulses", s.shaker_pulses);
+            read_int(*drum, "open_hat_every", s.open_hat_every);
+            read_int(*drum, "snare_pulses", s.snare_pulses);
+            read_int(*drum, "clap_pulses", s.clap_pulses);
+            read_int(*drum, "tom_pulses", s.tom_pulses);
+            read_int(*drum, "conga_pulses", s.conga_pulses);
+            read_double(*drum, "ghost_probability", s.ghost_probability);
+            read_double(*drum, "step_probability", s.step_probability);
+            read_double(*drum, "accent", s.accent);
+            read_int(*drum, "velocity", s.velocity);
+            read_int(*drum, "ratchet", s.ratchet);
+            read_bool(*drum, "fill_last_bar", s.fill_last_bar);
+            read_int(*drum, "polyrhythm_steps", s.polyrhythm_steps);
+            collect_unknown(*drum,
+                            {"ppq", "bars", "beats_per_bar", "beat_unit", "resolution", "swing", "kick_feel",
+                             "kick_pulses", "hat_pulses", "shaker_pulses", "open_hat_every", "snare_pulses",
+                             "clap_pulses", "tom_pulses", "conga_pulses", "ghost_probability",
+                             "step_probability", "accent", "velocity", "ratchet", "fill_last_bar",
+                             "polyrhythm_steps"},
+                            "engines.drums.", warnings);
+        }
         if (const Value* intelligence = engines->find("intelligence");
             intelligence != nullptr && intelligence->is_object()) {
             auto& s = project.intelligence;
@@ -976,7 +1042,7 @@ bool from_json(std::string_view text, Project& out, std::string* error, std::vec
                             "engines.modulation.", warnings);
         }
         collect_unknown(*engines,
-                        {"melody", "harmony", "rhythm", "arpeggiator", "bassline", "intelligence", "modulation"},
+                        {"melody", "harmony", "rhythm", "arpeggiator", "bassline", "drums", "intelligence", "modulation"},
                         "engines.", warnings);
     }
 
