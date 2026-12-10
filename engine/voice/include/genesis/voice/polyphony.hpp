@@ -33,6 +33,10 @@ struct PolySettings {
     VoiceSettings voice{};
     int max_voices = kMaxPoolVoices;   // 1..kMaxPoolVoices
     Stealing stealing = Stealing::Quietest;
+    // The wavetable this voice reads, by name ("sine", "basic", "bell", ...). It is
+    // a name and not a table so a project file can carry it; the caller resolves it
+    // with oscillator::Wavetable::preset(name) and hands the pointer to prepare().
+    std::string table = "basic";
     bool validate(std::string* error) const;
 };
 

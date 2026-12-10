@@ -464,7 +464,8 @@ as working elsewhere in the repository.
     oscillators means recomputing every unison detune ratio. At 256-frame blocks that
     is 5.3 ms of resolution, which is fine for vibrato and audible on a fast pitch
     envelope.
-82. **There are no presets, no glide and no voice-level modulation source.**
-    A voice is described by a `VoiceSettings` struct that nothing saves yet: no
-    preset file, no project field, no glide between notes, and no aftertouch or
-    per-voice random source beyond the one value drawn at note-on.
+82. **Presets are built in, and there is no glide or aftertouch.** Six presets ship
+    in the code and a project file stores a voice in full, but a preset cannot be
+    saved to a file, listed from disk or shared, and there is no user preset folder.
+    There is also no glide or portamento between notes and no aftertouch; the only
+    per-voice random value is the one drawn at note-on.

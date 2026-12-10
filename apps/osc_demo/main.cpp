@@ -10,6 +10,7 @@
 #include "genesis/instrument/synth.hpp"
 #include "genesis/oscillator/oscillator.hpp"
 #include "genesis/voice/polyphony.hpp"
+#include "genesis/voice/preset.hpp"
 #include "genesis/voice/voice.hpp"
 
 #include <algorithm>
@@ -348,6 +349,49 @@ bool render_poly(const std::string& path, Summary* summary, int* peak_voices, in
     return write_file(path, left, right, 1.0, summary);
 }
 
+// Every preset in turn, so the six starting points can be compared by ear. A
+// monophonic preset gets one note, the rest get a chord.
+bool render_presets(const std::string& path, Summary* summary, std::string* order) {
+    using genesis::voice::Polyphony;
+    using genesis::voice::VoicePreset;
+
+    const double note_seconds = 1.6;
+    const std::size_t note_frames = static_cast<std::size_t>(note_seconds * kSampleRate);
+    const std::size_t gap = static_cast<std::size_t>(0.25 * kSampleRate);
+    const std::vector<std::string> names = genesis::voice::preset_names();
+    const std::size_t per_preset = note_frames + gap;
+    std::vector<double> left(names.size() * per_preset, 0.0);
+    std::vector<double> right(left.size(), 0.0);
+
+    order->clear();
+    for (std::size_t index = 0; index < names.size(); ++index) {
+        VoicePreset preset;
+        if (!genesis::voice::find_preset(names[index], &preset)) return false;
+        const Wavetable table = Wavetable::preset(preset.settings.table);
+        Polyphony pool;
+        pool.prepare(preset.settings, &table);
+        const int chord[3] = {45, 52, 57};
+        const int voices = preset.settings.max_voices > 1 ? 3 : 1;
+        for (int voice = 0; voice < voices; ++voice) pool.note_on(chord[voice], 0.85);
+
+        const std::size_t start = index * per_preset;
+        std::size_t done = 0;
+        while (done + 256 <= note_frames) {
+            pool.render(left.data() + start + done, right.data() + start + done, 256);
+            done += 256;
+        }
+        for (int voice = 0; voice < voices; ++voice) pool.note_off(chord[voice]);
+        while (done + 256 <= per_preset) {
+            pool.render(left.data() + start + done, right.data() + start + done, 256);
+            done += 256;
+        }
+        if (!order->empty()) order->append(", ");
+        order->append(names[index]);
+    }
+    fade(left, right, 0.01);
+    return write_file(path, left, right, 1.0, summary);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -378,13 +422,18 @@ int main(int argc, char** argv) {
     Summary poly_summary;
     int peak_voices = 0;
     int stolen = 0;
-    const bool ok = render_poly(out_dir + "/genesis-poly-chords.wav", &poly_summary, &peak_voices, &stolen) &&
+    Summary preset_summary;
+    std::string preset_order;
+    const bool ok = render_presets(out_dir + "/genesis-voice-presets.wav", &preset_summary, &preset_order) &&
+                    render_poly(out_dir + "/genesis-poly-chords.wav", &poly_summary, &peak_voices, &stolen) &&
                     render_voice(out_dir + "/genesis-voice-phrase.wav", &voice_summary, &cutoff_swing) &&
                     render_scan(out_dir + "/genesis-osc-scan.wav", &scan_summary, &third_at_start, &third_in_middle) &&
                     render_analog(out_dir + "/genesis-osc-analog.wav", &analog_summary) &&
                     render_alias(out_dir + "/genesis-osc-alias.wav", &alias_summary, &naive_alias, &table_alias);
     if (!ok) return 1;
 
+    std::printf("presets: %s/genesis-voice-presets.wav, peak %.3f, rms %.3f, %d clipped (%s)\n", out_dir.c_str(),
+                preset_summary.peak, preset_summary.rms, preset_summary.clipped, preset_order.c_str());
     std::printf("poly   : %s/genesis-poly-chords.wav, peak %.3f, rms %.3f, %d clipped, %d voices at once, %d stolen\n",
                 out_dir.c_str(), poly_summary.peak, poly_summary.rms, poly_summary.clipped, peak_voices, stolen);
     std::printf("voice  : %s/genesis-voice-phrase.wav, peak %.3f, rms %.3f, %d clipped\n", out_dir.c_str(),

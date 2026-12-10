@@ -23,6 +23,7 @@
 
 #include <optional>
 #include "genesis/project/session.hpp"
+#include "genesis/voice/polyphony.hpp"
 #include "genesis/rhythm/rhythm.hpp"
 #include "genesis/theory/key.hpp"
 
@@ -61,6 +62,12 @@ struct Project {
     // depends on. Musical generation does not read it; it is here so a project
     // reopens as it was closed.
     Session session;
+
+    // The sound: the voice pool's settings, and the preset name it started from.
+    // The settings are what a render uses; the name is a label, so a project saved
+    // from a tweaked preset reopens as the tweak.
+    voice::PolySettings voice;
+    std::string voice_preset = "init";
 };
 
 struct GenerationResult {
@@ -134,6 +141,12 @@ midi::MidiSequence build_sequence(const Project& project);
 bool set_key(Project& project, int tonic_pc, std::string_view scale_name, std::string* error);
 
 std::string to_json(const Project& project);
+
+// The voice half of a project file. Exposed so a command line can print or check a
+// voice without writing a whole project.
+json::Value voice_to_json(const voice::PolySettings& settings, const std::string& preset_name);
+bool voice_from_json(const json::Value& object, voice::PolySettings& out, std::string& preset_name,
+                     std::vector<std::string>* warnings);
 bool from_json(std::string_view text, Project& out, std::string* error,
                std::vector<std::string>* warnings = nullptr);
 

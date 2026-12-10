@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.19.20 — Voice presets, and the voice in a project file
+
+Added:
+
+* `engine/voice/preset`: six named starting points - init, warm_pad, glass_bell,
+  acid_bass, pluck, drone - each a complete `PolySettings` with its pool, oscillators,
+  filter, both envelopes, both LFOs and its matrix routes, plus the table it reads by
+  name.
+* The voice in the project file: a `voice` object carrying the pool, the stack, the
+  scan, both envelopes, the filter, both LFOs and the matrix routes, plus the preset
+  name as a label and the table by name. A project saved from a tweaked preset reopens
+  as the tweak, and a project with no voice section loads the defaults silently.
+* `genesis_osc` now also renders `genesis-voice-presets.wav`, the six presets in order.
+
+8 new tests (446 total, 40 suites).
+
 ## 0.19.19 — Polyphony
 
 Added `Polyphony` to `engine/voice`: a fixed pool of up to sixteen voices, note
