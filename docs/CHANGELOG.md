@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.15.0 — the bassline engine
+
+Added:
+
+* Ten bassline types from the specification, as presets over the controls rather
+  than hidden modes: sub, deep, rolling, offbeat, pulsating, syncopated, acid,
+  melodic, arpeggiated and psytrance rolling. Names parse back and forth, and
+  every preset validates.
+* Octave range (low and high octave), rest probability, phrase length up to 32
+  bars, motif repetition with mutation, swing, and offbeat-only placement.
+* Motifs store intervals above the chord root, so a repeated phrase follows the
+  chord that is sounding rather than replaying the pitches of the first one.
+* `generate_locked`: regenerating with a per-slot lock mask keeps the notes the
+  previous pattern had at locked slots and generates the rest.
+* Chord-tone targeting for the arpeggiated type: it walks the chord in order
+  instead of picking notes at random.
+* Two real bugs found by the new tests and fixed: a syncopated push could cross
+  the bar line and sound a note written for the previous chord, and a push of a
+  full slot could land on the next slot's note and double the attack. A push is
+  now at most a sixteenth and never more than half a slot, and never crosses the
+  bar or the chord.
+* Tests: 13 new tests (298 total, 28 suites), including the allocation and
+  stuck-note check on a played bassline.
+
 ## 0.14.0 — the drum machine
 
 Added:

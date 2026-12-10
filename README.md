@@ -64,6 +64,7 @@ AU and CLAP targets need macOS with Xcode and are not started.
 | Session persistence (mixer, scanned plugins, plugin instances and their state blobs) | Implemented, tested, round trip |
 | Style profiles (eight styles as generation parameters, editable) | Implemented, tested; they change what the engines produce |
 | Drum machine (multi-channel step grid, Euclidean and polyrhythm generation, ghosts, accents, ratchets, fills, mute/solo, MIDI export) | Implemented, tested; no sample playback |
+| Bassline engine (ten types, chord-tone targeting, passing notes, octave range, rests, motifs with mutation, swing, per-slot locks) | Implemented, tested; no glide or bass presets |
 | Sampler (mono sample, root note, interval playback, loop, ADSR, WAV read) | Implemented, tested, allocation-free render loop |
 | Standalone Studio (iPlug2) | Not started — needs macOS + Xcode |
 | VST3 / AU / CLAP | Not started — needs macOS + Xcode |
@@ -85,7 +86,7 @@ AU and CLAP targets need macOS with Xcode and are not started.
 * Not a finished product: `docs/KNOWN_ISSUES.md` lists every known gap, including
   the parts of each engine that are deliberately unfinished.
 
-285 automated tests across 28 suites, 0 failures. Clean under
+298 automated tests across 28 suites, 0 failures. Clean under
 AddressSanitizer + UndefinedBehaviorSanitizer with leak detection. See
 `docs/QA.md` for the test inventory and `docs/KNOWN_ISSUES.md` for what is
 deliberately unfinished.

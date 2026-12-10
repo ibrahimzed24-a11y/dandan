@@ -302,3 +302,23 @@ as working elsewhere in the repository.
 55. **No A/B comparison and no per-track regenerate-with-locks yet.** Locking
     exists in the pattern model and the evolution engine; the drum machine does
     not read it.
+
+## Bassline
+
+56. **No glide, portamento, legato or note priority.** Those are playback
+    behaviours of a monophonic instrument, not of a note list. The engine writes
+    notes; the sound engine has pitch bend and smoothing, but no glide mode yet.
+57. **No bass presets.** The specification asks for dedicated bass presets and
+    sound-design starting points. The synth has one voice architecture and no
+    preset library, so a bass sound is dialled in by hand.
+58. **A type is a set of starting values, not a mode.** Choosing a type fills the
+    controls once; every control can then be changed, and the generator reads the
+    controls. Two types with identical controls produce identical lines.
+59. **Locks are per slot, not per section.** A locked slot keeps the note the
+    previous pattern had there. There is no way to lock a bar or a phrase, and no
+    interface to set a lock by hand yet.
+60. **Mutation only applies to a repeated phrase.** A freshly generated phrase is
+    not mutated; development comes from repeating the first phrase with mutation.
+61. **Chord-tone targeting is measured against the generated progression.** If a
+    project's harmony is edited outside the harmony engine, the bass is not
+    re-checked against it.
