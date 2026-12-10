@@ -6,6 +6,7 @@
 //
 // Output: a .mid, a .project.json, and a table showing what each section did.
 #include "genesis/evolution/evolution.hpp"
+#include "genesis/modulation/modulation.hpp"
 #include "genesis/midi/writer.hpp"
 #include "genesis/project/project.hpp"
 #include "genesis/theory/pitch.hpp"
@@ -29,6 +30,7 @@ struct Options {
     int seed_bars = 4;
     int sections = 8;
     std::string out_dir = ".";
+    bool modulation = false;
 };
 
 void usage() {
@@ -40,6 +42,7 @@ void usage() {
         "  --bpm N         tempo (default 124)\n"
         "  --seed-bars N   length of the seed melody (default 4)\n"
         "  --sections N    number of sections to evolve through (default 8)\n"
+        "  --modulation    add a MIDI CC automation track (CC74, CC1, CC71)\n"
         "  --out DIR       output directory (default .)\n");
 }
 
@@ -89,6 +92,8 @@ int main(int argc, char** argv) {
             options.seed_bars = std::atoi(next("--seed-bars"));
         } else if (flag == "--sections") {
             options.sections = std::atoi(next("--sections"));
+        } else if (flag == "--modulation") {
+            options.modulation = true;
         } else if (flag == "--out") {
             options.out_dir = next("--out");
         } else {
@@ -219,6 +224,67 @@ int main(int argc, char** argv) {
     add_track(bass_track, "Bass");
     add_track(rhythm_track, "Drums");
 
+    // Automation: a slow brightness sweep, a faster wobble, and a stepped shape.
+    genesis::modulation::Settings modulation;
+    modulation.ppq = project.ppq;
+    modulation.bpm = project.bpm;
+    modulation.beats_per_bar = project.beats_per_bar;
+    modulation.beat_unit = project.beat_unit;
+    modulation.resolution_per_beat = 4;
+    genesis::modulation::Lfo sweep;
+    sweep.name = "sweep";
+    sweep.wave = genesis::modulation::Wave::Sine;
+    sweep.rate = {1.0, genesis::modulation::RateUnit::Bars};
+    sweep.rate.value = 0.125;  // one cycle every eight bars
+    sweep.depth = 1.0;
+    genesis::modulation::Lfo wobble;
+    wobble.name = "wobble";
+    wobble.wave = genesis::modulation::Wave::Triangle;
+    wobble.rate = {2.0, genesis::modulation::RateUnit::Bars};
+    wobble.depth = 0.6;
+    genesis::modulation::Lfo shimmer;
+    shimmer.name = "shimmer";
+    shimmer.wave = genesis::modulation::Wave::SampleHold;
+    shimmer.rate = {4.0, genesis::modulation::RateUnit::Beats};
+    shimmer.depth = 0.5;
+    genesis::modulation::StepSequence shape;
+    shape.name = "shape";
+    shape.steps = {0.0, 0.35, 0.8, 0.45};
+    shape.rate = {1.0, genesis::modulation::RateUnit::Bars};
+    shape.smooth = true;
+    genesis::modulation::Route brightness;
+    brightness.source = "sweep";
+    brightness.cc = 74;
+    brightness.channel = 1;
+    genesis::modulation::Route wobble_route;
+    wobble_route.source = "wobble";
+    wobble_route.cc = 1;
+    wobble_route.channel = 1;
+    genesis::modulation::Route shimmer_route;
+    shimmer_route.source = "shimmer";
+    shimmer_route.cc = 71;
+    shimmer_route.channel = 1;
+    genesis::modulation::Route shape_route;
+    shape_route.source = "shape";
+    shape_route.cc = 7;
+    shape_route.channel = 1;
+    shape_route.minimum = 0.6;
+    modulation.lfos = {sweep, wobble, shimmer};
+    modulation.steps = {shape};
+    modulation.routes = {brightness, wobble_route, shimmer_route, shape_route};
+    std::size_t automation_events = 0;
+    if (options.modulation) {
+        if (!modulation.validate(&error)) {
+            std::fprintf(stderr, "modulation settings are invalid: %s\n", error.c_str());
+            return 1;
+        }
+        genesis::modulation::Engine automation;
+        automation.configure(modulation, options.seed);
+        if (automation.add_to_sequence(sequence, sequence.length_ticks())) {
+            automation_events = sequence.tracks.back().events.size();
+        }
+    }
+
     if (!sequence.validate(&error)) {
         std::fprintf(stderr, "evolved sequence is invalid: %s\n", error.c_str());
         return 1;
@@ -329,6 +395,11 @@ int main(int argc, char** argv) {
     std::printf("  locked notes still present and unchanged: %zu of %zu per section (%zu across %d sections)\n",
                 locked_still / static_cast<std::size_t>(options.sections), locked_count, locked_still,
                 options.sections);
+    if (options.modulation) {
+        std::printf("  automation  : CC74 sweep (1 cycle / 8 bars), CC1 wobble (2 / bar), "
+                    "CC71 sample-and-hold (4 / beat), CC7 stepped shape, %zu events\n",
+                    automation_events);
+    }
     std::printf("  midi        : %s\n", midi_path.c_str());
     std::printf("  project     : %s\n", project_path.c_str());
     return locked_broken == 0 ? 0 : 1;

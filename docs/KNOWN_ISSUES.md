@@ -83,6 +83,29 @@ as working elsewhere in the repository.
     rewrites a pattern; there is no incremental mutation while a note is
     sounding, and no undo beyond keeping the previous pattern.
 
+## Modulation
+
+29. **Parameter routes are wired but not consumed.** A route can target a named
+    engine parameter instead of a CC, and the router resolves it and is tested,
+    but no generator reads a modulated parameter yet: melody density, arp gate
+    and the rest are still static settings. CC output is the part that works
+    end to end today.
+30. **Modulation is not stored in the project file.** LFOs, step sequences,
+    macros and routes live in memory and are described in the demo's command
+    line, not in `engines.modulation`. A project file therefore does not yet
+    reproduce its automation.
+31. **Modulation is global, not per note.** Routes write one value per tick on a
+    grid (four per beat by default), so a per-note sweep, a per-note envelope or
+    a per-voice LFO is not possible. There is no pitch bend or aftertouch route,
+    and no LFO retrigger per note.
+32. **Only two-rate relationships are exact.** A synced rate is quantised to whole
+    ticks, so a rate that does not divide the tick grid drifts by up to half a
+    tick per cycle. Ramped values between two points in time are not supported;
+    a change is a step at a tick.
+33. **CC values are deduplicated.** The automation track drops a value that
+    repeats the previous one, which keeps files small but means a renderer sees
+    the last change, not a continuous stream.
+
 ## Cross-engine
 
 20. **The Musical Intelligence Layer is opt in.** `engines.intelligence.enabled`

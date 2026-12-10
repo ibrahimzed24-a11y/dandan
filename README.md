@@ -27,6 +27,7 @@ Built and verified on Linux x86_64 with GCC 11.4 and CMake 3.22.
 | Bassline engine (chord-root following, in-key passing tones, kick avoidance) | First slice implemented, tested |
 | Musical Intelligence Layer (melody agrees with the active chord) | First slice implemented, tested, opt in |
 | Evolution engine (mutation, locks, sections, A/B distance) | First slice implemented, tested |
+| Modulation (LFOs, step and random sources, macros, routing, CC output, rate sync) | First slice implemented, tested; parameter routes not yet consumed by the generators |
 | Tempo map (tempo changes at bars, sample-exact placement) | Implemented, tested |
 | Musical Intelligence Layer | Not started |
 | Evolution / mutation | Not started |
@@ -34,7 +35,7 @@ Built and verified on Linux x86_64 with GCC 11.4 and CMake 3.22.
 | Standalone Studio (iPlug2) | Not started — needs macOS + Xcode |
 | VST3 / AU / CLAP | Not started — needs macOS + Xcode |
 
-187 automated tests across 18 suites, 0 failures. Clean under
+197 automated tests across 19 suites, 0 failures. Clean under
 AddressSanitizer + UndefinedBehaviorSanitizer with leak detection. See
 `docs/QA.md` for the test inventory and `docs/KNOWN_ISSUES.md` for what is
 deliberately unfinished.
@@ -44,7 +45,7 @@ deliberately unfinished.
 ```sh
 cmake -S . -B build
 cmake --build build -j
-cd build && ctest          # 18 suites
+cd build && ctest          # 19 suites
 ./genesis_demo --seed 20261210 --key C --scale natural_minor --bpm 124 --bars 8 --out /tmp/out
 ```
 

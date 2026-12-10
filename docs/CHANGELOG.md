@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.6.0 — modulation
+
+Added:
+
+* `engine/modulation`: six LFO waveforms (sine, triangle, saw, square, sample
+  and hold, step), rates free-running in hertz or synced to beats or bars, step
+  sequences with optional smoothing, seeded sample-and-hold random, macros, and
+  a router that maps a source through depth and a min/max range to either a MIDI
+  CC or a named engine parameter. Everything is a pure function of the tick, so
+  it is seekable and identical in playback and export.
+* Automation export: `cc_track()` and `add_to_sequence()` turn CC routes into a
+  MIDI track, skipping values that do not change.
+* `apps/evolution_demo`: `--modulation` adds a CC74 sweep, a CC1 wobble, a CC71
+  sample-and-hold and a CC7 stepped shape across the 32 bars.
+* Tests: 10 new tests (197 total, 19 suites).
+
 ## 0.5.0 — evolution engine
 
 Added:
