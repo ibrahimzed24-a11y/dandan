@@ -48,6 +48,7 @@ class AutomationEngine {
 public:
     int add_lane(AutomationLane lane);      // returns the lane index
     int lane_count() const noexcept { return static_cast<int>(lanes_.size()); }
+    const std::vector<AutomationLane>& lanes() const noexcept { return lanes_; }
     AutomationLane& lane(int index);
     const AutomationLane& lane(int index) const;
 

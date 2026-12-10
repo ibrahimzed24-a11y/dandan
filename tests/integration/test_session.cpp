@@ -194,3 +194,110 @@ TEST(session, a_broken_session_is_refused_with_a_reason) {
     CHECK(session_from_json(plain, out, &error, &warnings));
     CHECK_EQ(warnings.size(), 1u);
 }
+
+TEST(session, the_master_chain_routing_and_automation_come_back_exactly_as_they_went_in) {
+    Session original;
+    mixer::Channel bus;
+    bus.name = "bus";
+    bus.kind = mixer::ChannelKind::Bus;
+    mixer::Channel lead;
+    lead.name = "lead";
+    mixer::Channel key;
+    key.name = "key";
+    CHECK_EQ(original.mixer.add_channel(bus), 0);
+    CHECK_EQ(original.mixer.add_channel(lead), 1);
+    CHECK_EQ(original.mixer.add_channel(key), 2);
+    original.mixer.mutable_channel(1)->output = 0;
+    // An insert with a sidechain keyed off channel 1 and a parallel blend, so the
+    // two per-insert rules have to survive the file, not just the plugin name.
+    mixer::Insert duck;
+    duck.plugin = "compressor";
+    duck.wet = 0.6;
+    duck.sidechain = 2;
+    duck.parallel = true;
+    original.mixer.mutable_channel(1)->inserts.push_back(duck);
+    original.mixer.mutable_channel(1)->sends.push_back(mixer::Send{0, 0.35, false});
+    original.mixer.master_volume_db() = -4.5;
+    original.mixer.master_monitor_bypass() = true;
+    mixer::Insert glue;
+    glue.plugin = "master_limiter";
+    glue.wet = 0.9;
+    original.mixer.master_inserts().push_back(glue);
+
+    mixer::AutomationLane volume;
+    volume.target = mixer::AutomationTarget::Volume;
+    volume.channel = 1;
+    volume.mode = mixer::AutomationMode::Touch;
+    volume.points = {{0, -20.0}, {960, 0.0}, {1920, -6.0}};
+    CHECK_EQ(original.automation.add_lane(volume), 0);
+    mixer::AutomationLane master;
+    master.target = mixer::AutomationTarget::MasterVolume;
+    master.mode = mixer::AutomationMode::Latch;
+    master.points = {{480, -3.0}};
+    CHECK_EQ(original.automation.add_lane(master), 1);
+
+    const json::Value json = session_to_json(original);
+    Session restored;
+    std::string error;
+    std::vector<std::string> warnings;
+    CHECK(session_from_json(json, restored, &error, &warnings));
+    CHECK(warnings.empty());
+    CHECK_NEAR(restored.mixer.master_volume_db(), -4.5, 1e-12);
+    CHECK_EQ(restored.mixer.master_monitor_bypass(), true);
+    CHECK_EQ(restored.mixer.master_inserts().size(), static_cast<std::size_t>(1));
+    CHECK_EQ(restored.mixer.master_inserts()[0].plugin, std::string("master_limiter"));
+    CHECK_NEAR(restored.mixer.master_inserts()[0].wet, 0.9, 1e-12);
+    CHECK_EQ(restored.mixer.channel(1).inserts.size(), static_cast<std::size_t>(1));
+    CHECK_EQ(restored.mixer.channel(1).inserts[0].sidechain, 2);
+    CHECK_EQ(restored.mixer.channel(1).inserts[0].parallel, true);
+    CHECK_NEAR(restored.mixer.channel(1).inserts[0].wet, 0.6, 1e-12);
+    CHECK_EQ(restored.mixer.channel(1).sends.size(), static_cast<std::size_t>(1));
+    CHECK_EQ(restored.mixer.channel(1).sends[0].pre_fader, false);
+
+    CHECK_EQ(restored.automation.lane_count(), 2);
+    CHECK(restored.automation.lane(0).target == mixer::AutomationTarget::Volume);
+    CHECK(restored.automation.lane(0).mode == mixer::AutomationMode::Touch);
+    CHECK_EQ(restored.automation.lane(0).channel, 1);
+    CHECK_EQ(restored.automation.lane(0).points.size(), static_cast<std::size_t>(3));
+    CHECK_EQ(restored.automation.lane(0).points[1].tick, static_cast<Tick>(960));
+    CHECK_NEAR(restored.automation.lane(0).points[1].value, 0.0, 1e-12);
+    CHECK(restored.automation.lane(1).target == mixer::AutomationTarget::MasterVolume);
+    CHECK(restored.automation.lane(1).mode == mixer::AutomationMode::Latch);
+
+    // Saving the restored session produces the same bytes. Compared before the
+    // transport moves, because moving it writes to the mixer on purpose.
+    CHECK_EQ(json.dump(), session_to_json(restored).dump());
+
+    // The restored lanes drive the restored mixer: the transport moves the same
+    // parameter it moved before the save.
+    CHECK(restored.automation.advance(480, restored.mixer, true) > 0);
+    CHECK(restored.mixer.channel(1).volume_db < -9.0);   // between -20 dB and 0 dB
+    CHECK_NEAR(restored.mixer.master_volume_db(), -3.0, 1e-9);
+}
+
+TEST(session, an_automation_lane_that_cannot_run_is_refused_with_a_reason) {
+    // A file from a bigger board: one channel, a lane on channel 7. Refusing it is
+    // the point - loading it and dropping the lane silently would lose automation.
+    json::Value broken = json::Value::object();
+    json::Value mixer_object = json::Value::object();
+    json::Value channels = json::Value::array();
+    json::Value channel = json::Value::object();
+    channel.set("name", json::Value::string("lead"));
+    channel.set("kind", json::Value::string("instrument"));
+    channels.push(std::move(channel));
+    mixer_object.set("channels", std::move(channels));
+    json::Value lanes = json::Value::array();
+    json::Value item = json::Value::object();
+    item.set("target", json::Value::string("volume"));
+    item.set("mode", json::Value::string("read"));
+    item.set("channel", json::Value::integer(7));
+    lanes.push(std::move(item));
+    mixer_object.set("automation", std::move(lanes));
+    broken.set("mixer", std::move(mixer_object));
+
+    Session restored;
+    std::string error;
+    std::vector<std::string> warnings;
+    CHECK(!session_from_json(broken, restored, &error, &warnings));
+    CHECK(error.find("automation") != std::string::npos);
+}

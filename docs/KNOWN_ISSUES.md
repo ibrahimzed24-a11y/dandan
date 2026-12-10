@@ -235,13 +235,17 @@ as working elsewhere in the repository.
 36. **Poly aftertouch is counted, not carried.** The engine's event model has no
     per-note aftertouch event, so per-note pressure only updates the last-value
     readout. Channel pressure is the same: a value, not an event.
-37. **The mixer is a model, not an engine.** Nothing sums audio through it: there
-    is no render path, no metering, no automation, no latency compensation for
-    plugin chains, and inserts only store a plugin id, bypass and wet value.
-38. **Sends are not summed anywhere.** `send_gain` computes what a send would
-    contribute; nothing accumulates it into a bus.
-39. **No plugin descriptors yet.** The insert slot carries a string identifier
-    because the plugin layer that resolves it does not exist.
+37. **The mixer sums audio, but there is no latency compensation.** The processor
+    renders channels, buses and the master in one pass with per-channel metering
+    (see "Mixer processing" below), so the model is now an engine. What is still
+    missing is latency compensation: a lookahead limiter on a channel delays that
+    channel against its neighbours and nothing lines it back up.
+38. **A send is summed into its destination channel, which is how a bus works
+    here.** There is no separate return strip: a bus is a channel kind, and a
+    group bus that is not a return does not exist yet.
+39. **A native insert carries an effect; a plugin insert does not.** The slot
+    holds a string identifier for a plugin and a configured `dsp::Effect` for the
+    built-in effects. There is still no plugin layer that resolves the string.
 
 ## Plugin hosting and session persistence
 
@@ -255,9 +259,15 @@ as working elsewhere in the repository.
 42. **Plugin state is an opaque base64 blob.** The project stores what a plugin
     produced and never interprets it; there is no parameter mapping, no automation
     lanes for plugin parameters, and no preset browser.
-43. **The mixer is still not an audio engine.** The session saves routing and
-    gains; nothing sums audio through it, and inserts only store an id, bypass and
-    wet.
+43. **The session saves the board, not the effect settings.** The project file
+    stores the routing graph, every fader, pan, mute and solo, each insert's plugin
+    id, bypass, wet, parallel flag and sidechain source, the master fader, the
+    master monitor bypass, the master inserts, and every automation lane with its
+    points and mode. What it does not store is the *settings inside* a built-in
+    effect: the compressor's threshold, the delay's time, the reverb's size and so
+    on. Those come back at their defaults. Fixing that needs a settings accessor on
+    each of the thirteen effect types plus a tagged encoder, and it is the next
+    piece of this work.
 44. **No MIDI input assignments are persisted yet.** The MIDI normaliser exists
     and the mixer exists, but which device feeds which track is not in the project
     file.
@@ -362,9 +372,9 @@ as working elsewhere in the repository.
     volume, pan, send level and the master fader across the transport. The master
     chain runs the same insert type on the summed output with a monitor bypass for
     A/B, and the master fader is applied to the output before the meter, so the
-    meter reads what leaves the mixer. Still missing: group buses as their own
-    strip type (a bus is a return today), and saving any of this in the project
-    file, which is item 74.
+    meter reads what leaves the mixer. The session saves all of it (item 43 names
+    what it does not save). Still missing: group buses as their own strip type (a
+    bus is a return today), and latency compensation for inserts that delay.
 70. **A block allocates when its length changes.** The processor reuses its
     scratch and bus buffers, but it resizes them when a block arrives at a new
     length. A fixed-size block reuses them untouched - measured: a compressor on a

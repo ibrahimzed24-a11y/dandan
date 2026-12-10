@@ -7,6 +7,7 @@
 // state survives a text file byte for byte.
 #pragma once
 
+#include "genesis/mixer/automation.hpp"
 #include "genesis/mixer/mixer.hpp"
 #include "genesis/plugins/descriptor.hpp"
 #include "genesis/project/json.hpp"
@@ -25,6 +26,10 @@ struct PluginInstance {
 
 struct Session {
     mixer::Mixer mixer;
+    // The automation lanes, kept next to the mixer they drive. Restoring them
+    // means the transport moves the same parameters it moved when the file was
+    // saved.
+    mixer::AutomationEngine automation;
     std::vector<PluginInstance> instances;
     std::vector<plugins::Descriptor> known_plugins;
 };

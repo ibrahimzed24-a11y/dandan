@@ -60,6 +60,55 @@ plugins::Descriptor descriptor_from_json(const json::Value& item) {
     return descriptor;
 }
 
+json::Value insert_to_json(const mixer::Insert& insert) {
+    json::Value slot = json::Value::object();
+    slot.set("plugin", json::Value::string(insert.plugin));
+    slot.set("bypassed", json::Value::boolean(insert.bypassed));
+    slot.set("wet", json::Value::number(insert.wet));
+    slot.set("parallel", json::Value::boolean(insert.parallel));
+    slot.set("sidechain", json::Value::integer(insert.sidechain));
+    return slot;
+}
+
+mixer::AutomationTarget parse_target(const std::string& text) {
+    for (const mixer::AutomationTarget target : {mixer::AutomationTarget::Volume, mixer::AutomationTarget::Pan,
+                                                 mixer::AutomationTarget::SendLevel,
+                                                 mixer::AutomationTarget::MasterVolume}) {
+        if (mixer::automation_target_name(target) == text) {
+            return target;
+        }
+    }
+    return mixer::AutomationTarget::Volume;
+}
+
+mixer::AutomationMode parse_mode(const std::string& text) {
+    for (const mixer::AutomationMode mode : {mixer::AutomationMode::Off, mixer::AutomationMode::Read,
+                                             mixer::AutomationMode::Write, mixer::AutomationMode::Touch,
+                                             mixer::AutomationMode::Latch}) {
+        if (mixer::automation_mode_name(mode) == text) {
+            return mode;
+        }
+    }
+    return mixer::AutomationMode::Off;
+}
+
+json::Value lane_to_json(const mixer::AutomationLane& lane) {
+    json::Value item = json::Value::object();
+    item.set("target", json::Value::string(mixer::automation_target_name(lane.target)));
+    item.set("mode", json::Value::string(mixer::automation_mode_name(lane.mode)));
+    item.set("channel", json::Value::integer(lane.channel));
+    item.set("send", json::Value::integer(lane.send));
+    json::Value points = json::Value::array();
+    for (const auto& point : lane.points) {
+        json::Value entry = json::Value::object();
+        entry.set("tick", json::Value::integer(point.tick));
+        entry.set("value", json::Value::number(point.value));
+        points.push(std::move(entry));
+    }
+    item.set("points", std::move(points));
+    return item;
+}
+
 json::Value channel_to_json(const mixer::Channel& channel) {
     json::Value item = json::Value::object();
     item.set("name", json::Value::string(channel.name));
@@ -71,11 +120,7 @@ json::Value channel_to_json(const mixer::Channel& channel) {
     item.set("output", json::Value::integer(channel.output));
     json::Value inserts = json::Value::array();
     for (const auto& insert : channel.inserts) {
-        json::Value slot = json::Value::object();
-        slot.set("plugin", json::Value::string(insert.plugin));
-        slot.set("bypassed", json::Value::boolean(insert.bypassed));
-        slot.set("wet", json::Value::number(insert.wet));
-        inserts.push(std::move(slot));
+        inserts.push(insert_to_json(insert));
     }
     item.set("inserts", std::move(inserts));
     json::Value sends = json::Value::array();
@@ -185,6 +230,8 @@ bool channel_from_json(const json::Value& item, mixer::Channel& channel, std::st
             if (const auto* value = slot.find("plugin")) insert.plugin = value->as_string();
             if (const auto* value = slot.find("bypassed")) insert.bypassed = value->as_bool();
             if (const auto* value = slot.find("wet")) insert.wet = value->as_double(1.0);
+            if (const auto* value = slot.find("parallel")) insert.parallel = value->as_bool();
+            if (const auto* value = slot.find("sidechain")) insert.sidechain = value->as_int(-1);
             channel.inserts.push_back(std::move(insert));
         }
     }
@@ -216,8 +263,24 @@ json::Value session_to_json(const Session& session) {
     for (const auto& channel : session.mixer.channels()) {
         channels.push(channel_to_json(channel));
     }
+    json::Value master = json::Value::object();
+    master.set("volume_db", json::Value::number(session.mixer.master_volume_db()));
+    master.set("monitor_bypass", json::Value::boolean(session.mixer.master_monitor_bypass()));
+    json::Value master_inserts = json::Value::array();
+    for (const auto& insert : session.mixer.master_inserts()) {
+        master_inserts.push(insert_to_json(insert));
+    }
+    master.set("inserts", std::move(master_inserts));
+
+    json::Value lanes = json::Value::array();
+    for (const auto& lane : session.automation.lanes()) {
+        lanes.push(lane_to_json(lane));
+    }
+
     json::Value mixer_object = json::Value::object();
     mixer_object.set("channels", std::move(channels));
+    mixer_object.set("master", std::move(master));
+    mixer_object.set("automation", std::move(lanes));
 
     json::Value known = json::Value::array();
     for (const auto& descriptor : session.known_plugins) {
@@ -269,6 +332,69 @@ bool session_from_json(const json::Value& object, Session& out, std::string* err
             }
             if (out.mixer.add_channel(std::move(channel)) < 0) {
                 return fail("session has more mixer channels than this build supports");
+            }
+        }
+        if (const auto* master = mixer_object->find("master")) {
+            if (const auto* value = master->find("volume_db")) {
+                out.mixer.master_volume_db() = value->as_double();
+            }
+            if (const auto* value = master->find("monitor_bypass")) {
+                out.mixer.master_monitor_bypass() = value->as_bool();
+            }
+            if (const auto* inserts = master->find("inserts")) {
+                if (!inserts->is_array()) {
+                    return fail("session mixer master inserts is not an array");
+                }
+                for (const auto& slot : inserts->elements()) {
+                    mixer::Insert insert;
+                    if (const auto* value = slot.find("plugin")) insert.plugin = value->as_string();
+                    if (const auto* value = slot.find("bypassed")) insert.bypassed = value->as_bool();
+                    if (const auto* value = slot.find("wet")) insert.wet = value->as_double(1.0);
+                    if (const auto* value = slot.find("parallel")) insert.parallel = value->as_bool();
+                    if (const auto* value = slot.find("sidechain")) insert.sidechain = value->as_int(-1);
+                    out.mixer.master_inserts().push_back(std::move(insert));
+                }
+            }
+        }
+        if (const auto* lanes = mixer_object->find("automation")) {
+            if (!lanes->is_array()) {
+                return fail("session mixer automation is not an array");
+            }
+            for (const auto& item : lanes->elements()) {
+                mixer::AutomationLane lane;
+                if (const auto* value = item.find("target")) lane.target = parse_target(value->as_string());
+                if (const auto* value = item.find("mode")) lane.mode = parse_mode(value->as_string());
+                if (const auto* value = item.find("channel")) lane.channel = value->as_int(-1);
+                if (const auto* value = item.find("send")) lane.send = value->as_int(-1);
+                if (const auto* points = item.find("points")) {
+                    for (const auto& entry : points->elements()) {
+                        mixer::AutomationPoint point;
+                        if (const auto* value = entry.find("tick")) point.tick = value->as_int64();
+                        if (const auto* value = entry.find("value")) point.value = value->as_double();
+                        lane.points.push_back(point);
+                    }
+                }
+                std::string lane_error;
+                if (!lane.validate(&lane_error)) {
+                    return fail("session automation lane refused: " + lane_error);
+                }
+                // A lane that names a channel or a send this session does not have
+                // is refused rather than quietly ignored: that is a file from a
+                // bigger board, and the automation would be lost without a word.
+                if (lane.target != mixer::AutomationTarget::MasterVolume) {
+                    if (lane.channel < 0 || lane.channel >= out.mixer.channel_count()) {
+                        return fail("session automation lane targets a channel this session does not have");
+                    }
+                    if (lane.target == mixer::AutomationTarget::SendLevel) {
+                        const int sends = static_cast<int>(out.mixer.channel(lane.channel).sends.size());
+                        if (lane.send < 0 || lane.send >= sends) {
+                            return fail("session automation lane targets a send this session does not have");
+                        }
+                    }
+                }
+                if (out.automation.add_lane(std::move(lane)) < 0) {
+                    return fail("session automation lane refused");
+                }
             }
         }
         if (!out.mixer.validate(error)) {

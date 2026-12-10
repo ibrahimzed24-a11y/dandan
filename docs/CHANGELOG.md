@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.19.5 — the mixer is saved in the project
+
+Added:
+
+* The session now carries the master fader, the master monitor bypass and the
+  master insert chain, each insert's sidechain source and parallel flag, and the
+  automation lanes with their target, mode, channel, send and points.
+* `Session::automation`, an `AutomationEngine` restored alongside the mixer it
+  drives, so a reopened project's transport moves the parameters it moved before
+  the save.
+* A lane naming a channel or a send the session does not have is refused with a
+  reason rather than dropped without a word, which is what a file from a bigger
+  board would otherwise do.
+* Tests: 2 new tests (354 total): the master, the insert rules and the lanes
+  coming back exactly with a re-save producing identical bytes and the restored
+  lanes driving the restored mixer, and a lane on a missing channel refused.
+
+Still not saved, and now named in `docs/KNOWN_ISSUES.md` item 43: the settings
+inside a built-in effect, so an effect comes back at its defaults.
+
 ## 0.19.4 — master chain and metering
 
 Added:
