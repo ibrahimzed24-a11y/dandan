@@ -90,7 +90,7 @@ AU and CLAP targets need macOS with Xcode and are not started.
 * Not a finished product: `docs/KNOWN_ISSUES.md` lists every known gap, including
   the parts of each engine that are deliberately unfinished.
 
-402 automated tests across 35 suites, 0 failures. Clean under
+411 automated tests across 36 suites, 0 failures. Clean under
 AddressSanitizer + UndefinedBehaviorSanitizer with leak detection. See
 `docs/QA.md` for the test inventory and `docs/KNOWN_ISSUES.md` for what is
 deliberately unfinished.
@@ -141,7 +141,7 @@ engine/arrangement/   patterns placed into sections, flattened into a song and c
 engine/drums/         the drum machine's grid, and kits: which sample each pad plays
 engine/dsp/           audio DSP primitives (EQ, dynamics, delay, reverb, modulation, saturation, stereo)
 engine/oscillator/    wavetables with band-limited mip levels and frame scanning, polyBLEP analogue shapes, and the unison stack a voice plays
-engine/voice/         the envelope that shapes a voice (attack, decay, sustain, release, linear or exponential)
+engine/voice/         what shapes a voice: the envelope (attack, decay, sustain, release) and the resonant filter
 engine/profiles/      style profiles as generation parameters
 engine/project/       JSON, project file, generation orchestration
 apps/demo/            command line driver (no UI)

@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.19.16 — The voice filter (stage 3, second part)
+
+Added `Filter` to `engine/voice`: a two-pole state-variable section in
+topology-preserving transform form, giving low-pass, high-pass, band-pass and notch
+from one set of coefficients. Resonance runs from Butterworth (Q 0.707) to Q 12,
+drive saturates the input, and `modulated_cutoff` adds the envelope's share and the
+note's share (key tracking) before clamping to what the filter can do.
+
+9 new tests (411 total, 36 suites): the four modes measured on rendered sines, the
+corner at -3 dB and 12 dB an octave of slope, resonance lifting the corner by more
+than 6 dB, a 95% resonance section swept every sample for five seconds staying finite
+and bounded, key tracking an octave for octave, and the sample path allocating
+nothing.
+
+Still not wired to a voice: the filter, the envelope and the oscillator stack are
+three separate pieces, and the modulation matrix between them does not exist yet.
+
 ## 0.19.15 — The voice envelope (stage 3, first part)
 
 Added `engine/voice` with `Envelope`: attack, decay, sustain and release, linear or
