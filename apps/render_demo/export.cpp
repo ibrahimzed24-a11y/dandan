@@ -138,6 +138,14 @@ bool write_viz_bundle(VizBundle& bundle, std::string* error) {
     patterns.set("bpm", json::Value::number(bundle.bpm));
     patterns.set("bars", json::Value::integer(bundle.bars));
     patterns.set("ppq", json::Value::integer(bundle.ppq));
+    // Spell the grid out rather than leaving a reader to divide: one 4/4 bar is
+    // beats_per_bar quarter notes, and a step is ppq / steps-per-beat.
+    const int beats_per_bar = bundle.groove != nullptr ? bundle.groove->beats_per_bar : 4;
+    const int steps_per_beat = bundle.groove != nullptr ? bundle.groove->drums.resolution : 4;
+    patterns.set("ticks_per_bar", json::Value::integer(static_cast<std::int64_t>(bundle.ppq) * beats_per_bar));
+    patterns.set("ticks_per_beat", json::Value::integer(bundle.ppq));
+    patterns.set("ticks_per_step",
+                 json::Value::integer(steps_per_beat > 0 ? bundle.ppq / steps_per_beat : bundle.ppq));
     patterns.set("key", string_value(bundle.key_name));
     patterns.set("scale", string_value(bundle.scale_name));
     patterns.set("sample_rate", json::Value::number(bundle.sample_rate));
