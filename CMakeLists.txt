@@ -31,6 +31,7 @@ add_library(genesis_core STATIC
     engine/midi/src/sequence.cpp
     engine/midi/src/scheduler.cpp
     engine/midi/src/writer.cpp
+    engine/midi/src/tempo_map.cpp
     engine/melody/src/melody.cpp
     engine/harmony/src/harmony.cpp
     engine/rhythm/src/rhythm.cpp
@@ -90,6 +91,6 @@ target_link_libraries(genesis_make_golden PRIVATE genesis_core)
 
 enable_testing()
 add_test(NAME all COMMAND genesis_tests)
-foreach(suite rng theory pattern json project sequence scheduler writer rt generators rhythm arpeggiator bassline engines intelligence milestone)
+foreach(suite rng theory pattern json project sequence scheduler writer rt tempo_map generators rhythm arpeggiator bassline engines intelligence milestone)
     add_test(NAME ${suite} COMMAND genesis_tests ${suite})
 endforeach()
