@@ -423,7 +423,7 @@ bool dump_json(const std::string& dir) {
     mapping.set("Arp", genesis::json::Value::string("pluck"));
     mapping.set("Melody", genesis::json::Value::string("warm_pad"));
     mapping.set("Harmony", genesis::json::Value::string("warm_pad"));
-    mapping.set("Drums", genesis::json::Value::string("engine/instrument (noise or a WAV kit)"));
+    mapping.set("Drums", genesis::json::Value::string("perc"));
 
     genesis::json::Value parts_root = genesis::json::Value::object();
     parts_root.set("format", genesis::json::Value::string("genesis.voice-parts"));
@@ -434,10 +434,12 @@ bool dump_json(const std::string& dir) {
         flags.set("--voice", genesis::json::Value::string("melody and harmony preset"));
         flags.set("--bass-preset", genesis::json::Value::string("bass preset"));
         flags.set("--arp-preset", genesis::json::Value::string("arp preset"));
+        flags.set("--drum-preset", genesis::json::Value::string("drum preset"));
         return flags;
     }());
     parts_root.set("note", genesis::json::Value::string(
-        "the drums are still rendered by engine/instrument; the mapping is a renderer flag set, not a project field"));
+        "every part is played by the voice pool; genesis_render writes this mapping, drums included, into the "
+        "project file as voice.parts"));
 
     const std::string presets_path = dir + "/genesis-voice-presets.json";
     const std::string parts_path = dir + "/genesis-voice-parts.json";
