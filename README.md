@@ -134,7 +134,7 @@ engine/harmony/       harmony generator
 engine/instrument/    built-in synth and offline WAV render
 engine/sampler/       one-sample player with interval playback and looping
 engine/midi_input/    live MIDI normaliser with stuck-note protection
-engine/mixer/         mixer channels, buses, inserts, sends, routing checks, the processor that runs them, and automation lanes
+engine/mixer/         mixer channels, buses, inserts, sends, routing checks, the processor that runs them, automation lanes, and the master chain with its meter
 engine/drums/         multi-channel drum sequencer and generator
 engine/groove/        coordinated drums, bass and arpeggio generation
 engine/dsp/           audio DSP primitives (EQ, dynamics, delay, reverb, modulation, saturation, stereo)
