@@ -405,3 +405,38 @@ as working elsewhere in the repository.
 71. **A hosted plugin insert is skipped, with a reason.** There is no plugin host
     here. `MixerProcessor::prepare` reports the plugin id it could not run instead
     of pretending the slot did something.
+
+## Oscillators
+
+72. **The oscillator system is a library, not yet the built-in voice.** The
+    wavetable oscillators, the analogue shapes and the unison stack in
+    `engine/oscillator` render on their own and are measured on their own, but the
+    instrument in `engine/instrument` still plays its original single oscillator.
+    Wiring the stack into a voice is the next stage, together with the filter,
+    envelope and modulation matrix that would shape it; until then `genesis_osc`
+    is the only thing that plays these oscillators.
+73. **Wavetables are built from harmonic amplitudes, not loaded from files.** A
+    table comes from a harmonic list, from a single cycle handed over as samples,
+    or from one of seven built-in presets. There is no WAV or `.wt` table loader
+    and no file format of its own, so a table cannot yet be saved with a project or
+    shipped as a sound.
+74. **Scanning is one dimension with four modes.** The read position moves through
+    the frame stack statically, forward, ping-pong or in random steps, at a rate in
+    hertz. There is no beat-synced scan, no per-note scan trigger beyond the note-on
+    restart, and no second axis (a table is a line of frames, not a grid), so
+    grid-based wavetable morphing is not here.
+75. **Band-limiting is per octave, and the interpolation is linear.** Each frame is
+    stored at eleven levels, one per octave, so the table never plays a harmonic
+    above Nyquist: measured at 5 kHz, the 2 kHz fold-back bin holds nothing at all
+    against 0.0340 for a naive saw. The remaining error is the linear interpolation
+    between table points and between frames, which is a small high-frequency loss,
+    not aliasing. There is no oversampled rendering and no cubic interpolation.
+76. **The analogue oscillator has no sync, no PWM and no oscillator-level
+    modulation.** Saw, square, pulse and triangle are band-limited with polyBLEP and
+    that is all: no hard sync, no pulse-width modulation from an LFO, no FM or ring
+    modulation between oscillators. The triangle is a leaky integration of the
+    square, so its level is flat to about 1 kHz and about 17% down by 3 kHz.
+77. **Unison drift is a slow random walk, not an analogue model.** Each oscillator
+    gets a fresh random detune every 64 samples inside the drift window, seeded so a
+    run reproduces. It is enough to stop unison sounding like one voice copied, and
+    it is not a model of component tolerance or temperature.

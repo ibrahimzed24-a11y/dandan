@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.19.14 — The oscillator system
+
+Added `engine/oscillator`, the source half of a voice:
+
+* `Wavetable`: a stack of up to 64 single-cycle frames, each stored at eleven
+  band-limited mip levels (one per octave, down to a sine). Tables are built from
+  harmonic amplitudes, imported from raw cycle samples through a radix-2 DFT, or
+  taken from seven presets (`sine`, `saw`, `square`, `triangle`, `pulse_sweep`,
+  `basic`, `bell`). Every level is normalised to peak 1 so a scan does not change
+  level.
+* `WavetableOscillator`: phase accumulation with linear interpolation inside a frame
+  and between frames, mip level chosen from its own pitch, and a scan that walks the
+  stack statically, forward, ping-pong or in seeded random steps.
+* `AnalogOscillator`: polyBLEP saw, square, pulse and triangle.
+* `OscillatorStack`: unison wavetable voices with detune and equal-power stereo
+  spread, an analogue layer, a sub an octave down, noise, and slow per-oscillator
+  drift, all from one seed.
+* `genesis_osc`, which renders three WAVs and prints the numbers behind them.
+
+18 new tests (394 total, 34 suites). Measured: a 5 kHz wavetable saw puts nothing
+into the 2 kHz fold-back bin where a naive saw puts 0.0340, and a polyBLEP saw puts
+more than 9 dB less there than the naive one; scanning a sine-to-square stack takes
+the third harmonic from 0.0023 to 0.0329; a 440 Hz tone crosses zero upward exactly
+440 times a second; a full sixteen-voice stack at MIDI 127 stays finite and bounded;
+the render loop allocates nothing.
+
 ## 0.19.13 — A/B from the command line
 
 Added:

@@ -1,0 +1,252 @@
+// genesis_osc: renders the oscillator system to WAV so the stage can be heard, and
+// prints the numbers that back what it claims.
+//
+// Three short pieces:
+//   scan   - one note held while the wavetable scans sine -> triangle -> saw ->
+//            square and back, three voices slightly detuned
+//   analog - the analogue oscillator through its four shapes, one note each
+//   alias  - the same 5 kHz saw played twice: naive first, band-limited second, so
+//            the difference is audible rather than asserted
+#include "genesis/instrument/synth.hpp"
+#include "genesis/oscillator/oscillator.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+namespace {
+
+using genesis::oscillator::AnalogOscillator;
+using genesis::oscillator::AnalogShape;
+using genesis::oscillator::OscillatorStack;
+using genesis::oscillator::ScanMode;
+using genesis::oscillator::ScanSettings;
+using genesis::oscillator::StackSettings;
+using genesis::oscillator::Wavetable;
+using genesis::oscillator::WavetableOscillator;
+
+constexpr double kSampleRate = 48000.0;
+
+struct Summary {
+    double peak = 0.0;
+    double rms = 0.0;
+    int clipped = 0;
+};
+
+Summary summarise(const std::vector<float>& left, const std::vector<float>& right) {
+    Summary summary;
+    double sum = 0.0;
+    for (std::size_t i = 0; i < left.size(); ++i) {
+        const double magnitude = std::max(std::fabs(left[i]), std::fabs(right[i]));
+        summary.peak = std::max(summary.peak, magnitude);
+        if (magnitude >= 0.999) ++summary.clipped;
+        sum += 0.5 * (static_cast<double>(left[i]) * left[i] + static_cast<double>(right[i]) * right[i]);
+    }
+    if (!left.empty()) summary.rms = std::sqrt(sum / static_cast<double>(left.size()));
+    return summary;
+}
+
+bool write_file(const std::string& path, const std::vector<double>& left, const std::vector<double>& right,
+                double gain, Summary* out_summary) {
+    genesis::instrument::RenderResult render;
+    render.frames = left.size();
+    render.sample_rate = kSampleRate;
+    render.left.resize(left.size());
+    render.right.resize(right.size());
+    for (std::size_t i = 0; i < left.size(); ++i) {
+        const double l = std::clamp(left[i] * gain, -1.0, 1.0);
+        const double r = std::clamp(right[i] * gain, -1.0, 1.0);
+        render.left[i] = static_cast<float>(l);
+        render.right[i] = static_cast<float>(r);
+        render.peak = std::max(render.peak, std::max(std::fabs(l), std::fabs(r)));
+    }
+    std::string error;
+    if (!genesis::instrument::write_wav(path, render, &error)) {
+        std::fprintf(stderr, "could not write %s: %s\n", path.c_str(), error.c_str());
+        return false;
+    }
+    *out_summary = summarise(render.left, render.right);
+    return true;
+}
+
+// Amplitude of a sinusoid at `frequency`, by correlation over the whole buffer.
+double magnitude_at(const std::vector<double>& buffer, double frequency) {
+    double re = 0.0;
+    double im = 0.0;
+    const double w = 6.283185307179586 * frequency / kSampleRate;
+    for (std::size_t i = 0; i < buffer.size(); ++i) {
+        re += buffer[i] * std::cos(w * static_cast<double>(i));
+        im += buffer[i] * std::sin(w * static_cast<double>(i));
+    }
+    return 2.0 * std::sqrt(re * re + im * im) / static_cast<double>(buffer.size());
+}
+
+void fade(std::vector<double>& left, std::vector<double>& right, double seconds) {
+    const std::size_t count = std::min(left.size(), static_cast<std::size_t>(seconds * kSampleRate));
+    for (std::size_t i = 0; i < count; ++i) {
+        const double gain = static_cast<double>(i) / static_cast<double>(count);
+        left[i] *= gain;
+        right[i] *= gain;
+        const std::size_t tail = left.size() - 1 - i;
+        left[tail] *= gain;
+        right[tail] *= gain;
+    }
+}
+
+// A held note whose read position walks the whole stack and back.
+bool render_scan(const std::string& path, Summary* summary, double* third_at_start, double* third_in_middle) {
+    const Wavetable table = Wavetable::preset("basic");
+    StackSettings settings;
+    settings.sample_rate = kSampleRate;
+    settings.unison = 3;
+    settings.unison_detune_cents = 9.0;
+    settings.unison_spread = 0.9;
+    settings.wavetable_level = 0.55;
+    settings.drift_cents = 4.0;
+    settings.seed = 5u;
+    settings.scan.mode = ScanMode::PingPong;
+    settings.scan.rate_hz = 0.125;   // one full sweep in eight seconds
+    settings.scan.depth = 1.0;
+    settings.scan.position = 0.0;
+
+    OscillatorStack stack;
+    stack.prepare(settings, &table);
+    stack.note_on(genesis::oscillator::midi_note_frequency(57), 0.9, true);   // A3
+
+    const std::size_t frames = static_cast<std::size_t>(8.0 * kSampleRate);
+    std::vector<double> left(frames, 0.0);
+    std::vector<double> right(frames, 0.0);
+    for (std::size_t i = 0; i < frames; i += 512) {
+        const int block = static_cast<int>(std::min<std::size_t>(512, frames - i));
+        stack.render(left.data() + i, right.data() + i, block);
+    }
+    // How much third harmonic is in the tone at the start of the sweep (sine end of
+    // the stack) and four seconds in (saw end): the scan is doing something audible.
+    const std::size_t window = 9600;   // 0.2 s, 44 whole cycles of 220 Hz
+    const double pitch = genesis::oscillator::midi_note_frequency(57);
+    std::vector<double> start_window(left.begin(), left.begin() + static_cast<std::ptrdiff_t>(window));
+    std::vector<double> middle_window(left.begin() + static_cast<std::ptrdiff_t>(4.0 * kSampleRate),
+                                      left.begin() + static_cast<std::ptrdiff_t>(4.0 * kSampleRate + window));
+    *third_at_start = magnitude_at(start_window, 3.0 * pitch);
+    *third_in_middle = magnitude_at(middle_window, 3.0 * pitch);
+
+    fade(left, right, 0.05);
+    return write_file(path, left, right, 1.0, summary);
+}
+
+// Each analogue shape in turn, so the four are compared by ear at one pitch.
+bool render_analog(const std::string& path, Summary* summary) {
+    const double pitch = genesis::oscillator::midi_note_frequency(45);   // A2
+    const AnalogShape shapes[4] = {AnalogShape::Saw, AnalogShape::Square, AnalogShape::Pulse,
+                                   AnalogShape::Triangle};
+    const std::size_t note_frames = static_cast<std::size_t>(0.6 * kSampleRate);
+    const std::size_t total = note_frames * 4;
+    std::vector<double> left(total, 0.0);
+    std::vector<double> right(total, 0.0);
+
+    for (int index = 0; index < 4; ++index) {
+        AnalogOscillator oscillator;
+        oscillator.prepare(kSampleRate);
+        oscillator.set_shape(shapes[index]);
+        oscillator.set_pulse_width(0.25);
+        oscillator.set_frequency(pitch);
+        oscillator.reset();
+        const std::size_t start = static_cast<std::size_t>(index) * note_frames;
+        for (std::size_t i = 0; i < note_frames; ++i) {
+            // A short gate so the shapes are separated in time, not just in tone.
+            const double t = static_cast<double>(i) / kSampleRate;
+            const double gate = t < 0.45 ? 1.0 : std::max(0.0, 1.0 - (t - 0.45) / 0.15);
+            const double value = oscillator.process() * 0.5 * gate;
+            left[start + i] = value;
+            right[start + i] = value;
+        }
+    }
+    fade(left, right, 0.02);
+    return write_file(path, left, right, 1.0, summary);
+}
+
+// The same pitch, the same shape, one naive and one band-limited.
+bool render_alias(const std::string& path, Summary* summary, double* naive_alias, double* table_alias) {
+    const double pitch = 5000.0;
+    const std::size_t frames = 4800;   // 40 whole cycles of the 2 kHz fold-back
+    const Wavetable saw = Wavetable::preset("saw");
+
+    WavetableOscillator table_oscillator;
+    table_oscillator.prepare(kSampleRate);
+    table_oscillator.set_table(&saw);
+    table_oscillator.set_frequency(pitch);
+    table_oscillator.note_on(0.0);
+
+    std::vector<double> naive(frames, 0.0);
+    std::vector<double> limited(frames, 0.0);
+    double phase = 0.0;
+    for (std::size_t i = 0; i < frames; ++i) {
+        naive[i] = (2.0 * phase - 1.0) * 0.5;
+        phase += pitch / kSampleRate;
+        if (phase >= 1.0) phase -= 1.0;
+        limited[i] = table_oscillator.process() * 0.5;
+    }
+    *naive_alias = magnitude_at(naive, 2000.0);
+    *table_alias = magnitude_at(limited, 2000.0);
+
+    // Two repetitions of each, so the comparison is long enough to hear.
+    std::vector<double> left;
+    std::vector<double> right;
+    left.reserve(frames * 4);
+    right.reserve(frames * 4);
+    for (int repeat = 0; repeat < 2; ++repeat) {
+        left.insert(left.end(), naive.begin(), naive.end());
+        right.insert(right.end(), naive.begin(), naive.end());
+        left.insert(left.end(), limited.begin(), limited.end());
+        right.insert(right.end(), limited.begin(), limited.end());
+    }
+    fade(left, right, 0.01);
+    return write_file(path, left, right, 1.0, summary);
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    std::string out_dir = ".";
+    for (int i = 1; i < argc; ++i) {
+        const std::string argument = argv[i];
+        if (argument == "--out" && i + 1 < argc) {
+            out_dir = argv[++i];
+        } else if (argument == "--help" || argument == "-h") {
+            std::printf("genesis_osc [--out DIR]\nRenders three WAVs and prints the measurements behind them.\n");
+            return 0;
+        } else {
+            std::fprintf(stderr, "unknown argument: %s\n", argument.c_str());
+            return 2;
+        }
+    }
+
+    Summary scan_summary;
+    Summary analog_summary;
+    Summary alias_summary;
+    double naive_alias = 0.0;
+    double table_alias = 0.0;
+
+    double third_at_start = 0.0;
+    double third_in_middle = 0.0;
+    const bool ok = render_scan(out_dir + "/genesis-osc-scan.wav", &scan_summary, &third_at_start, &third_in_middle) &&
+                    render_analog(out_dir + "/genesis-osc-analog.wav", &analog_summary) &&
+                    render_alias(out_dir + "/genesis-osc-alias.wav", &alias_summary, &naive_alias, &table_alias);
+    if (!ok) return 1;
+
+    std::printf("scan   : %s/genesis-osc-scan.wav, peak %.3f, rms %.3f, %d clipped\n", out_dir.c_str(),
+                scan_summary.peak, scan_summary.rms, scan_summary.clipped);
+    std::printf("analog : %s/genesis-osc-analog.wav, peak %.3f, rms %.3f, %d clipped\n", out_dir.c_str(),
+                analog_summary.peak, analog_summary.rms, analog_summary.clipped);
+    std::printf("alias  : %s/genesis-osc-alias.wav, peak %.3f, rms %.3f, %d clipped\n", out_dir.c_str(),
+                alias_summary.peak, alias_summary.rms, alias_summary.clipped);
+    const double ratio = naive_alias > 0.0 ? table_alias / naive_alias : 0.0;
+    std::printf("5 kHz saw, energy at the 2 kHz fold-back: naive %.6f, band-limited %.6f (%.1f dB down)\n",
+                naive_alias, table_alias, ratio > 0.0 ? 20.0 * std::log10(ratio) : 0.0);
+    std::printf("scan sweep, third harmonic of A3: %.5f at the start (sine end), %.5f four seconds in\n",
+                third_at_start, third_in_middle);
+    return 0;
+}
