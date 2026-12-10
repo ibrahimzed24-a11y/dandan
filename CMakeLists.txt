@@ -49,6 +49,7 @@ add_library(genesis_core STATIC
     engine/drums/src/drums.cpp
     engine/groove/src/groove.cpp
     engine/dsp/src/biquad.cpp
+    engine/dsp/src/dynamics.cpp
     engine/project/src/json.cpp
     engine/project/src/session.cpp
     engine/project/src/project.cpp

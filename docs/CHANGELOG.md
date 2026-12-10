@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.18.1 — dynamics
+
+Added:
+
+* `engine/dsp/dynamics.hpp`: a compressor with threshold, ratio, attack, release,
+  soft knee and makeup, reporting its gain reduction; a gate with hysteresis and
+  a range; a lookahead peak limiter that delays the signal so the gain comes down
+  before the peak arrives; a clipper with hard and soft shapes, drive and ceiling,
+  counting the samples it caught. All four work on one gain for both channels, so
+  the stereo image is untouched.
+* Tests: 6 new tests (323 total), all measured on rendered audio: a 4:1 ratio over
+  a -20 dB threshold reducing a -6 dB sine by the 10.5 dB it should, a release
+  recovering past 60% in one time constant, a limiter holding its ceiling on a
+  signal four times over it.
+
 ## 0.18.0 — the first DSP: biquad filters
 
 Added:
