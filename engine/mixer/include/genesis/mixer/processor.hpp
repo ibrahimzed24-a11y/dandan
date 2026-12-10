@@ -49,8 +49,10 @@ private:
     std::vector<dsp::Meter> channel_meters_;
     std::vector<double> scratch_left_;
     std::vector<double> scratch_right_;
-    std::vector<double> bus_left_;
-    std::vector<double> bus_right_;
+    std::vector<double> pre_left_;
+    std::vector<double> pre_right_;
+    std::vector<std::vector<double>> bus_left_;
+    std::vector<std::vector<double>> bus_right_;
     dsp::Meter master_meter_;
     double sample_rate_ = 48000.0;
 };

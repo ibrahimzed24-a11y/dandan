@@ -353,11 +353,16 @@ as working elsewhere in the repository.
 
 ## Mixer processing
 
-69. **Channel inserts run; nothing else in the mixer processes audio yet.** A
-    channel's insert chain, its fader, pan, mute and solo and the bus gains on its
-    path are applied. Sends and returns are in the model but do not carry audio
-    yet, bus channels are not processed as their own strips, there is no sidechain
-    and no parallel path, and automation does not move anything.
-70. **A hosted plugin insert is skipped, with a reason.** There is no plugin host
+69. **Inserts, sends and return buses run; the rest does not.** A channel's insert
+    chain, its fader, pan, mute and solo, its pre and post-fader sends and the
+    inserts and fader of the return bus it feeds are all applied. Still missing:
+    sidechain inputs, parallel paths, group buses as their own strips (a bus is a
+    return today), automation, and the master chain.
+70. **A block allocates when its length changes.** The processor reuses its
+    scratch and bus buffers, but it resizes them when a block arrives at a new
+    length. A fixed-size block reuses them untouched; a device that changes buffer
+    size would allocate on the change, which has to be fixed before any real-time
+    claim.
+71. **A hosted plugin insert is skipped, with a reason.** There is no plugin host
     here. `MixerProcessor::prepare` reports the plugin id it could not run instead
     of pretending the slot did something.

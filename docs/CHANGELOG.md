@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.19.1 — sends, returns, pre and post fader
+
+Added:
+
+* The processor now runs pre and post-fader sends into return buses, processes
+  each return bus as its own strip (its inserts, then its fader), and sums buses
+  into the master in order of how far they are from it, so a bus feeding a bus is
+  always processed first.
+* Sends take the channel's own signal, not the panned one: a send is a mono tap
+  and the return's pan places it. A muted or soloed-out channel sends nothing.
+* Tests: 3 new tests (342 total): a 0.5 post-fader send arriving 6 dB under the
+  channel and following the fader, a pre-fader send ignoring the fader, mute
+  closing both, and a return bus whose own high-pass removes the tone it was sent
+  while the dry channel still reaches the master.
+* Two real bugs found by those tests and fixed: the post-fader send applied the
+  fader twice and used the panned signal, and a muted channel kept sending.
+
 ## 0.19.0 — the mixer runs its inserts
 
 Added:

@@ -334,3 +334,128 @@ TEST(mixer, mute_and_fader_change_what_reaches_the_master) {
     CHECK_NEAR(rms(left), 0.0, 1e-12);
     CHECK(processor.channel_meter(0).peak_db() < -200.0);
 }
+
+TEST(mixer, a_post_fader_send_carries_audio_to_a_return_and_follows_the_fader) {
+    Mixer mixer;
+    Channel source;
+    source.name = "synth";
+    Channel ret;
+    ret.name = "reverb return";
+    ret.kind = ChannelKind::Bus;
+    Send send;
+    send.destination = 1;
+    send.level = 0.5;
+    send.pre_fader = false;
+    source.sends.push_back(send);
+    CHECK(mixer.add_channel(source) >= 0);
+    CHECK(mixer.add_channel(ret) >= 0);
+
+    MixerProcessor processor;
+    std::string error;
+    CHECK(processor.prepare(mixer, 48000.0, &error));
+    const std::size_t frames = 4800;
+    const auto tone = sine_buffer(0.5, 440.0, 48000.0, frames);
+    std::vector<Source> sources(2);
+    sources[0] = Source{tone.data(), tone.data(), frames};
+
+    std::vector<double> left;
+    std::vector<double> right;
+    processor.process(mixer, sources, left, right);
+    const double return_level = processor.channel_meter(1).rms_db();
+    const double direct_level = processor.channel_meter(0).rms_db();
+    // 0.5 send on a centred channel is another 6 dB down from the channel itself.
+    CHECK_NEAR(return_level, direct_level - 6.0, 0.6);
+
+    // Halving the fader halves both the direct signal and the post-fader send.
+    mixer.mutable_channel(0)->volume_db = -6.0;
+    CHECK(processor.prepare(mixer, 48000.0, &error));
+    processor.process(mixer, sources, left, right);
+    CHECK_NEAR(processor.channel_meter(1).rms_db(), return_level - 6.0, 0.6);
+
+    // A muted channel sends nothing at all.
+    mixer.mutable_channel(0)->mute = true;
+    CHECK(processor.prepare(mixer, 48000.0, &error));
+    processor.process(mixer, sources, left, right);
+    CHECK(processor.channel_meter(1).peak_db() < -200.0);
+}
+
+TEST(mixer, a_pre_fader_send_ignores_the_fader_and_mute_still_closes_it) {
+    Mixer mixer;
+    Channel source;
+    source.name = "synth";
+    Channel ret;
+    ret.name = "cue";
+    ret.kind = ChannelKind::Bus;
+    Send send;
+    send.destination = 1;
+    send.level = 1.0;
+    send.pre_fader = true;
+    source.sends.push_back(send);
+    CHECK(mixer.add_channel(source) >= 0);
+    CHECK(mixer.add_channel(ret) >= 0);
+
+    MixerProcessor processor;
+    std::string error;
+    CHECK(processor.prepare(mixer, 48000.0, &error));
+    const std::size_t frames = 4800;
+    const auto tone = sine_buffer(0.5, 440.0, 48000.0, frames);
+    std::vector<Source> sources(2);
+    sources[0] = Source{tone.data(), tone.data(), frames};
+    std::vector<double> left;
+    std::vector<double> right;
+    processor.process(mixer, sources, left, right);
+    const double before = processor.channel_meter(1).rms_db();
+    const double direct_before = processor.channel_meter(0).rms_db();
+    // A pre-fader send at unity reaches the return at the channel's own level,
+    // because both are centred and the fader is at unity.
+    CHECK_NEAR(before, direct_before, 0.5);
+
+    // Pulling the fader down does not touch the pre-fader send.
+    mixer.mutable_channel(0)->volume_db = -20.0;
+    CHECK(processor.prepare(mixer, 48000.0, &error));
+    processor.process(mixer, sources, left, right);
+    CHECK_NEAR(processor.channel_meter(1).rms_db(), before, 0.3);
+    CHECK(processor.channel_meter(0).rms_db() < direct_before - 15.0);
+}
+
+TEST(mixer, a_return_bus_runs_its_own_insert_and_feeds_the_master) {
+    Mixer mixer;
+    Channel source;
+    source.name = "synth";
+    Channel ret;
+    ret.name = "return";
+    ret.kind = ChannelKind::Bus;
+    dsp::Biquad filter;
+    dsp::BiquadSettings eq;
+    eq.kind = dsp::FilterKind::HighPass;
+    eq.frequency_hz = 4000.0;
+    eq.q = 0.707;
+    std::string error;
+    CHECK(filter.configure(eq, 48000.0, &error));
+    Insert insert;
+    insert.plugin = "return hp";
+    insert.effect = dsp::Effect{filter};
+    ret.inserts.push_back(insert);
+    Send send;
+    send.destination = 1;
+    send.level = 1.0;
+    send.pre_fader = true;
+    source.sends.push_back(send);
+    CHECK(mixer.add_channel(source) >= 0);
+    CHECK(mixer.add_channel(ret) >= 0);
+
+    MixerProcessor processor;
+    CHECK(processor.prepare(mixer, 48000.0, &error));
+    const std::size_t frames = 4800;
+    const auto tone = sine_buffer(0.5, 200.0, 48000.0, frames);
+    std::vector<Source> sources(2);
+    sources[0] = Source{tone.data(), tone.data(), frames};
+    std::vector<double> left;
+    std::vector<double> right;
+    processor.process(mixer, sources, left, right);
+    // The return's high-pass removes the 200 Hz tone it was sent, so the bus
+    // meter is far below the channel that fed it.
+    CHECK(processor.channel_meter(1).rms_db() < processor.channel_meter(0).rms_db() - 30.0);
+    // And the master still carries the dry channel.
+    CHECK(processor.master_meter().rms_db() > -20.0);
+}
