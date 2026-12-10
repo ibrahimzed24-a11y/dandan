@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.14.0 — the drum machine
+
+Added:
+
+* `engine/drums`: a multi-channel step grid (16, 32 or 64 steps, 1 to 64 bars) with
+  per-step velocity, probability, timing offset, accent, ghost and ratchet, plus
+  mute and solo per channel. Twelve instrument channels from kick to percussion.
+* Generation from a seed: five kick feels (four on the floor, offbeat, broken,
+  half time, double time), Euclidean hats, shakers, claps, congas and toms,
+  ghost notes between the main hits, accents on the downbeats, ratchets on the
+  hats, a polyrhythm channel that keeps its own step count, and an optional fill
+  in the last bar.
+* `to_pattern()` exports the grid as a `pattern::Pattern` (with swing applied and
+  muted or non-soloed channels dropped) so it compiles to paired MIDI events and
+  travels through the existing writer.
+* `docs/DRUMS_BASS_SPEC.md`: his drum and bassline specification, recorded
+  unedited.
+* Tests: 10 new tests (283 total, 28 suites).
+
 ## 0.13.0 — style profiles
 
 Added:

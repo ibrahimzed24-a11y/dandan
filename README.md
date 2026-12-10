@@ -20,6 +20,10 @@ audio/MIDI output, with a separate instrument-plugin target.
 His stated order for the first version: wavetable, analog synth, effects rack and
 MIDI generation first; FM, granular and the advanced sampler after that.
 
+Two more specifications are recorded: `docs/DRUMS_BASS_SPEC.md` (generative drum
+machine and bassline engine) and the arpeggiator specification folded into the
+theory and arpeggiator engines.
+
 A second specification, `docs/PLUGIN_HOSTING_SPEC.md`, asks for plugin hosting
 (VST3, AU, CLAP), live MIDI keyboards, a mixer and audio engine, recording and
 full project persistence. The parts that do not need hardware are here as models
@@ -59,6 +63,7 @@ AU and CLAP targets need macOS with Xcode and are not started.
 | Plugin descriptor and scan-result model (format, architecture, compatibility, failures) | Implemented, tested; nothing hosts a plugin |
 | Session persistence (mixer, scanned plugins, plugin instances and their state blobs) | Implemented, tested, round trip |
 | Style profiles (eight styles as generation parameters, editable) | Implemented, tested; they change what the engines produce |
+| Drum machine (multi-channel step grid, Euclidean and polyrhythm generation, ghosts, accents, ratchets, fills, mute/solo, MIDI export) | Implemented, tested; no sample playback |
 | Sampler (mono sample, root note, interval playback, loop, ADSR, WAV read) | Implemented, tested, allocation-free render loop |
 | Standalone Studio (iPlug2) | Not started — needs macOS + Xcode |
 | VST3 / AU / CLAP | Not started — needs macOS + Xcode |
@@ -80,7 +85,7 @@ AU and CLAP targets need macOS with Xcode and are not started.
 * Not a finished product: `docs/KNOWN_ISSUES.md` lists every known gap, including
   the parts of each engine that are deliberately unfinished.
 
-273 automated tests across 27 suites, 0 failures. Clean under
+283 automated tests across 28 suites, 0 failures. Clean under
 AddressSanitizer + UndefinedBehaviorSanitizer with leak detection. See
 `docs/QA.md` for the test inventory and `docs/KNOWN_ISSUES.md` for what is
 deliberately unfinished.
@@ -90,7 +95,7 @@ deliberately unfinished.
 ```sh
 cmake -S . -B build
 cmake --build build -j
-cd build && ctest          # 27 suites
+cd build && ctest          # 28 suites
 ./genesis_demo --seed 20261210 --key C --scale natural_minor --bpm 124 --bars 8 --out /tmp/out
 ```
 
@@ -124,6 +129,8 @@ engine/instrument/    built-in synth and offline WAV render
 engine/sampler/       one-sample player with interval playback and looping
 engine/midi_input/    live MIDI normaliser with stuck-note protection
 engine/mixer/         mixer channels, buses, inserts, sends and routing checks
+engine/drums/         multi-channel drum sequencer and generator
+engine/profiles/      style profiles as generation parameters
 engine/project/       JSON, project file, generation orchestration
 apps/demo/            command line driver (no UI)
 tests/                unit, midi, integration, golden files

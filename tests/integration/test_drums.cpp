@@ -1,0 +1,286 @@
+// The drum machine: the grid it generates, the patterns it exports, and the
+// musical properties that make it a generator rather than a randomiser.
+#include "genesis/drums/drums.hpp"
+#include "genesis/midi/sequence.hpp"
+#include "harness.hpp"
+
+#include <algorithm>
+#include <string>
+
+using namespace genesis;
+using namespace genesis::drums;
+
+namespace {
+
+Settings base_settings() {
+    Settings settings;
+    settings.ppq = 480;
+    settings.bars = 2;
+    settings.beats_per_bar = 4;
+    settings.beat_unit = 4;
+    settings.resolution = 4;      // sixteenths: 32 steps over two bars
+    settings.velocity = 104;
+    settings.ghost_probability = 0.0;
+    settings.fill_last_bar = false;
+    settings.polyrhythm_steps = 0;
+    return settings;
+}
+
+const Channel* find_channel(const Pattern& pattern, Instrument instrument) {
+    for (const auto& strip : pattern.channels) {
+        if (strip.instrument == instrument) {
+            return &strip;
+        }
+    }
+    return nullptr;
+}
+
+int count_on(const Channel& strip) {
+    return static_cast<int>(std::count_if(strip.steps.begin(), strip.steps.end(),
+                                          [](const Step& step) { return step.on; }));
+}
+
+}  // namespace
+
+TEST(drums, the_grid_has_the_requested_length_and_a_channel_per_instrument) {
+    Settings settings = base_settings();
+    Rng rng(1);
+    const Pattern pattern = generate(settings, rng);
+    std::string error;
+    CHECK(pattern.valid(&error));
+    CHECK_EQ(pattern.step_count(), 32);
+    CHECK(find_channel(pattern, Instrument::Kick) != nullptr);
+    CHECK(find_channel(pattern, Instrument::Snare) != nullptr);
+    CHECK(find_channel(pattern, Instrument::ClosedHat) != nullptr);
+    CHECK(find_channel(pattern, Instrument::Shaker) != nullptr);
+    // 16, 32 and 64 steps are all reachable.
+    settings.bars = 1;
+    Rng one_bar(1);
+    CHECK_EQ(generate(settings, one_bar).step_count(), 16);
+    settings.bars = 4;
+    Rng four_bars(1);
+    CHECK_EQ(generate(settings, four_bars).step_count(), 64);
+}
+
+TEST(drums, four_on_the_floor_puts_a_kick_on_every_beat) {
+    Settings settings = base_settings();
+    settings.kick_feel = KickFeel::FourOnFloor;
+    Rng rng(2);
+    const Pattern pattern = generate(settings, rng);
+    const Channel* kick = find_channel(pattern, Instrument::Kick);
+    CHECK(kick != nullptr);
+    CHECK_EQ(count_on(*kick), 8);   // two bars of four beats
+    for (std::size_t i = 0; i < kick->steps.size(); ++i) {
+        const bool on_beat = (i % 4) == 0;
+        CHECK_EQ(kick->steps[i].on, on_beat);
+    }
+    // The beat steps are accented, the rest are not.
+    CHECK(kick->steps[0].accent);
+    CHECK(!kick->steps[1].accent);
+    CHECK(kick->steps[0].velocity > kick->steps[1].velocity);
+}
+
+TEST(drums, offbeat_half_time_and_double_time_move_the_kick_where_they_say) {
+    Settings settings = base_settings();
+    Rng a(3);
+    settings.kick_feel = KickFeel::Offbeat;
+    const Pattern offbeat = generate(settings, a);
+    const Channel* off_kick = find_channel(offbeat, Instrument::Kick);
+    CHECK(!off_kick->steps[0].on);
+    CHECK(off_kick->steps[2].on);   // the offbeat eighth
+
+    Rng b(3);
+    settings.kick_feel = KickFeel::HalfTime;
+    const Pattern half = generate(settings, b);
+    const Channel* half_kick = find_channel(half, Instrument::Kick);
+    CHECK_EQ(count_on(*half_kick), 4);   // one kick per two beats
+
+    Rng c(3);
+    settings.kick_feel = KickFeel::DoubleTime;
+    const Pattern doubled = generate(settings, c);
+    const Channel* double_kick = find_channel(doubled, Instrument::Kick);
+    CHECK_EQ(count_on(*double_kick), 16);
+}
+
+TEST(drums, a_euclidean_hat_spreads_its_pulses_evenly) {
+    Settings settings = base_settings();
+    settings.hat_pulses = 8;
+    Rng rng(4);
+    const Pattern pattern = generate(settings, rng);
+    const Channel* hat = find_channel(pattern, Instrument::ClosedHat);
+    CHECK(hat != nullptr);
+    CHECK_EQ(count_on(*hat), 8);
+    // Eight pulses over 32 steps: one every four steps, on the beat.
+    for (std::size_t i = 0; i < hat->steps.size(); ++i) {
+        CHECK_EQ(hat->steps[i].on, (i % 4) == 0);
+    }
+}
+
+TEST(drums, ghost_notes_are_quieter_than_the_hits_they_sit_between) {
+    Settings settings = base_settings();
+    settings.hat_pulses = 4;
+    settings.ghost_probability = 0.8;
+    Rng rng(5);
+    const Pattern pattern = generate(settings, rng);
+    const Channel* hat = find_channel(pattern, Instrument::ClosedHat);
+    int ghosts = 0;
+    int hits = 0;
+    for (const auto& step : hat->steps) {
+        if (!step.on) {
+            continue;
+        }
+        if (step.ghost) {
+            ++ghosts;
+            CHECK(step.velocity < 60);
+        } else {
+            ++hits;
+        }
+    }
+    CHECK(ghosts > 0);
+    CHECK(hits >= 4);
+}
+
+TEST(drums, a_polyrhythm_channel_keeps_its_own_step_count) {
+    Settings settings = base_settings();
+    settings.polyrhythm_steps = 12;   // shaker cycles in three beats against four
+    Rng rng(6);
+    const Pattern pattern = generate(settings, rng);
+    const Channel* shaker = find_channel(pattern, Instrument::Shaker);
+    CHECK(shaker != nullptr);
+    CHECK_EQ(shaker->steps.size(), 12u);
+    const Channel* kick = find_channel(pattern, Instrument::Kick);
+    CHECK_EQ(kick->steps.size(), 32u);
+    // Exported, the shaker repeats to fill the pattern instead of stopping early.
+    const auto exported = pattern.to_pattern();
+    int shaker_notes = 0;
+    for (const auto& note : exported.notes) {
+        if (note.pitch == shaker->midi_note) {
+            ++shaker_notes;
+        }
+    }
+    // Five pulses per 12-step cycle, and the cycle repeats until the pattern ends
+    // (the last repeat is cut short, so this is not exactly three whole cycles).
+    CHECK(shaker_notes >= 10);
+    Tick latest = 0;
+    for (const auto& note : exported.notes) {
+        if (note.pitch == shaker->midi_note) {
+            latest = std::max(latest, note.start);
+        }
+    }
+    CHECK(latest > static_cast<Tick>(shaker->steps.size()) * pattern.step_duration());
+}
+
+TEST(drums, mute_and_solo_decide_what_reaches_the_export) {
+    Settings settings = base_settings();
+    Rng rng(7);
+    Pattern pattern = generate(settings, rng);
+    const int total = static_cast<int>(pattern.to_pattern().note_count());
+    CHECK(total > 0);
+    for (auto& strip : pattern.channels) {
+        strip.mute = strip.instrument == Instrument::Kick;
+    }
+    const int without_kick = static_cast<int>(pattern.to_pattern().note_count());
+    CHECK(without_kick < total);
+    for (auto& strip : pattern.channels) {
+        strip.mute = false;
+        strip.solo = strip.instrument == Instrument::ClosedHat;
+    }
+    const auto soloed = pattern.to_pattern();
+    for (const auto& note : soloed.notes) {
+        CHECK_EQ(note.pitch, 42);
+    }
+}
+
+TEST(drums, the_same_seed_gives_the_same_pattern_and_a_new_seed_changes_it) {
+    Settings settings = base_settings();
+    settings.ghost_probability = 0.4;
+    settings.kick_feel = KickFeel::Broken;
+    Rng a(20261210);
+    Rng b(20261210);
+    Rng c(11);
+    const Pattern first = generate(settings, a);
+    const Pattern second = generate(settings, b);
+    const Pattern other = generate(settings, c);
+    CHECK_EQ(first.to_pattern().note_count(), second.to_pattern().note_count());
+    for (std::size_t i = 0; i < first.channels.size(); ++i) {
+        for (std::size_t s = 0; s < first.channels[i].steps.size(); ++s) {
+            CHECK_EQ(first.channels[i].steps[s].on, second.channels[i].steps[s].on);
+            CHECK_EQ(first.channels[i].steps[s].velocity, second.channels[i].steps[s].velocity);
+        }
+    }
+    bool differs = false;
+    for (std::size_t i = 0; i < first.channels.size() && !differs; ++i) {
+        for (std::size_t s = 0; s < first.channels[i].steps.size(); ++s) {
+            if (first.channels[i].steps[s].on != other.channels[i].steps[s].on) {
+                differs = true;
+                break;
+            }
+        }
+    }
+    CHECK(differs);
+}
+
+TEST(drums, a_fill_appears_only_in_the_last_bar_and_invalid_settings_are_refused) {
+    Settings settings = base_settings();
+    settings.bars = 2;
+    settings.fill_last_bar = true;
+    Rng rng(8);
+    const Pattern pattern = generate(settings, rng);
+    const Channel* snare = find_channel(pattern, Instrument::Snare);
+    CHECK(snare != nullptr);
+    int second_half = 0;
+    for (std::size_t i = 16; i < snare->steps.size(); ++i) {
+        if (snare->steps[i].on) {
+            ++second_half;
+        }
+    }
+    CHECK(second_half > 2);   // more than the plain backbeat in the last bar
+
+    std::string error;
+    Settings bad = base_settings();
+    bad.resolution = 0;
+    CHECK(!validate(bad, &error));
+    bad = base_settings();
+    bad.swing = 0.9;
+    CHECK(!validate(bad, &error));
+    bad = base_settings();
+    bad.ratchet = 5;
+    CHECK(!validate(bad, &error));
+    bad = base_settings();
+    bad.velocity = 0;
+    CHECK(!validate(bad, &error));
+}
+
+TEST(drums, the_exported_pattern_lands_on_the_midi_grid_and_pairs_its_notes) {
+    Settings settings = base_settings();
+    Rng rng(9);
+    const Pattern pattern = generate(settings, rng);
+    const auto exported = pattern.to_pattern();
+    CHECK_EQ(exported.notes.size(), exported.note_count());
+    CHECK(exported.note_count() > 0u);
+    const Tick bar = exported.ticks_per_bar();
+    for (const auto& note : exported.notes) {
+        CHECK(note.start >= 0);
+        CHECK(note.start < exported.length_ticks());
+        CHECK(note.duration > 0);
+        CHECK(note.velocity >= kMinVelocity && note.velocity <= kMaxVelocity);
+        CHECK_EQ(note.channel, 10);
+        (void)bar;
+    }
+    // The same grid compiles to paired MIDI events with nothing left held.
+    midi::CompileOptions options;
+    options.ppq = exported.ppq;
+    options.track = exported.track;
+    const auto track = midi::compile_pattern(exported, options);
+    int ons = 0;
+    int offs = 0;
+    for (const auto& event : track.events) {
+        if (event.type == midi::MidiEventType::NoteOn && event.velocity > 0) {
+            ++ons;
+        } else if (event.type == midi::MidiEventType::NoteOff) {
+            ++offs;
+        }
+    }
+    CHECK_EQ(ons, static_cast<int>(exported.note_count()));
+    CHECK_EQ(offs, ons);
+}

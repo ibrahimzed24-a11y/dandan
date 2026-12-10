@@ -283,3 +283,22 @@ as working elsewhere in the repository.
     numbers beyond musical judgement. They set density, range, phrase length,
     repetition, syncopation, arpeggiator shape, bass movement, swing and drum
     pulse counts; they do not model arrangement, sound design or mixing.
+
+## Drum machine
+
+51. **No sample playback, no kits.** The drum machine generates and edits a grid
+    and exports MIDI. Nothing plays audio, no sample is imported, trimmed,
+    pitched, reversed or choked, and no kit is saved. Those need the sound engine
+    and a file browser.
+52. **Step probability is applied when generating, not when playing.** A step
+    keeps its velocity, offset and ratchet, but the probability lane is decided at
+    generation time so a pattern is reproducible as data.
+53. **No pattern chaining or song arrangement.** A pattern is 1 to 64 bars of one
+    grid; variations, chaining and a timeline are not built.
+54. **The drum style profiles are separate from the melody profiles.** The
+    specification lists ten drum styles (including Tech House, Downtempo and
+    Experimental Electronic) against the eight melody profiles. Only the eight
+    exist, and they only set kick and hat pulse counts and swing.
+55. **No A/B comparison and no per-track regenerate-with-locks yet.** Locking
+    exists in the pattern model and the evolution engine; the drum machine does
+    not read it.
