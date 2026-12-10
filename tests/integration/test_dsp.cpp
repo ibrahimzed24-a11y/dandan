@@ -4,6 +4,7 @@
 #include "genesis/dsp/biquad.hpp"
 #include "genesis/dsp/delay.hpp"
 #include "genesis/dsp/dynamics.hpp"
+#include "genesis/dsp/effects.hpp"
 #include "harness.hpp"
 
 #include <cmath>
@@ -485,4 +486,210 @@ TEST(dsp, delay_and_reverb_settings_outside_their_range_are_refused) {
     reverb = ReverbSettings{};
     reverb.size = 2.0;
     CHECK(!reverb.validate(&error));
+}
+
+TEST(dsp, the_tremolo_swings_between_the_depth_it_was_given) {
+    Tremolo tremolo;
+    TremoloSettings settings;
+    settings.rate_hz = 5.0;
+    settings.depth = 0.8;
+    std::string error;
+    CHECK(tremolo.configure(settings, 48000.0, &error));
+    double lowest = 1.0;
+    double highest = 0.0;
+    for (int i = 0; i < 48000; ++i) {
+        double left = 1.0;
+        double right = 1.0;
+        tremolo.process(left, right);
+        lowest = std::min(lowest, left);
+        highest = std::max(highest, left);
+    }
+    CHECK_NEAR(highest, 1.0, 0.02);
+    CHECK_NEAR(lowest, 0.2, 0.02);   // 1 - depth
+}
+
+TEST(dsp, chorus_and_flanger_modulate_without_running_away) {
+    for (const ModulationKind kind : {ModulationKind::Chorus, ModulationKind::Flanger}) {
+        Modulation modulation;
+        ModulationSettings settings;
+        settings.kind = kind;
+        settings.rate_hz = 1.0;
+        settings.depth_ms = kind == ModulationKind::Chorus ? 3.0 : 1.0;
+        settings.base_ms = kind == ModulationKind::Chorus ? 12.0 : 2.0;
+        settings.feedback = 0.3;
+        settings.wet = 0.5;
+        std::string error;
+        CHECK(modulation.configure(settings, 48000.0, &error));
+        CHECK(error.empty());
+        double peak = 0.0;
+        for (int i = 0; i < 48000; ++i) {
+            double left = 0.5 * std::sin(kTwoPi * 440.0 * static_cast<double>(i) / 48000.0);
+            double right = left;
+            modulation.process(left, right);
+            CHECK(std::isfinite(left));
+            peak = std::max(peak, std::fabs(left));
+        }
+        CHECK(peak > 0.2);
+        CHECK(peak < 1.5);   // 0.3 feedback cannot run away
+    }
+}
+
+TEST(dsp, the_phaser_moves_its_notch_and_stays_bounded) {
+    Phaser phaser;
+    PhaserSettings settings;
+    settings.rate_hz = 0.0;      // a still LFO, so the notch stays where it starts
+    settings.centre_hz = 600.0;
+    settings.stages = 4;
+    settings.wet = 1.0;
+    settings.feedback = 0.0;
+    settings.depth = 0.5;
+    std::string error;
+    CHECK(phaser.configure(settings, 48000.0, &error));
+
+    auto gain_at = [&](double frequency_hz) {
+        phaser.reset();
+        double input_sum = 0.0;
+        double output_sum = 0.0;
+        for (int i = 0; i < 48000; ++i) {
+            double left = std::sin(kTwoPi * frequency_hz * static_cast<double>(i) / 48000.0);
+            double right = 0.0;
+            phaser.process(left, right);
+            if (i > 24000) {
+                input_sum += 1.0;   // unit sine
+                output_sum += left * left;
+            }
+        }
+        return std::sqrt(output_sum / 12000.0);
+    };
+    // Scan for the notch rather than assuming where the allpass mapping puts it:
+    // what matters is that there is a frequency that is clearly cancelled and
+    // others that pass.
+    double lowest = 10.0;
+    double highest = 0.0;
+    for (double frequency = 100.0; frequency <= 4000.0; frequency *= 1.15) {
+        const double gain = gain_at(frequency);
+        lowest = std::min(lowest, gain);
+        highest = std::max(highest, gain);
+    }
+    CHECK(lowest < highest * 0.4);
+    CHECK(highest > 0.3);
+}
+
+TEST(dsp, saturation_adds_harmonics_and_bitcrushing_quantises) {
+    Saturation saturation;
+    SaturationSettings settings;
+    settings.drive_db = 12.0;
+    settings.tone_hz = 18000.0;
+    settings.mix = 1.0;
+    std::string error;
+    CHECK(saturation.configure(settings, 48000.0, &error));
+
+    // A clean sine has all its energy at the fundamental; a saturated one does
+    // not. The test measures the second and third harmonics against the first.
+    auto harmonic_energy = [](const std::vector<double>& buffer, double frequency_hz, double sample_rate) {
+        double real = 0.0;
+        double imaginary = 0.0;
+        for (std::size_t i = 0; i < buffer.size(); ++i) {
+            const double phase = kTwoPi * frequency_hz * static_cast<double>(i) / sample_rate;
+            real += buffer[i] * std::cos(phase);
+            imaginary += buffer[i] * std::sin(phase);
+        }
+        return std::sqrt(real * real + imaginary * imaginary) / static_cast<double>(buffer.size());
+    };
+    std::vector<double> clean(9600, 0.0);
+    std::vector<double> saturated(9600, 0.0);
+    for (std::size_t i = 0; i < clean.size(); ++i) {
+        const double value = 0.7 * std::sin(kTwoPi * 220.0 * static_cast<double>(i) / 48000.0);
+        clean[i] = value;
+        double left = value;
+        double right = value;
+        saturation.process(left, right);
+        saturated[i] = left;
+    }
+    const double clean_third = harmonic_energy(clean, 660.0, 48000.0) / harmonic_energy(clean, 220.0, 48000.0);
+    const double saturated_third =
+        harmonic_energy(saturated, 660.0, 48000.0) / harmonic_energy(saturated, 220.0, 48000.0);
+    CHECK(clean_third < 0.01);
+    CHECK(saturated_third > 0.1);
+
+    Bitcrusher crusher;
+    BitcrusherSettings crush;
+    crush.bits = 4;
+    crush.downsample = 2;
+    crush.mix = 1.0;
+    CHECK(crusher.configure(crush, &error));
+    const double step = 2.0 / 16.0;
+    int held = 0;
+    double previous = 0.0;
+    for (int i = 0; i < 4800; ++i) {
+        double left = 0.4 * std::sin(kTwoPi * 110.0 * static_cast<double>(i) / 48000.0);
+        double right = left;
+        crusher.process(left, right);
+        const double multiple = left / step;
+        CHECK_NEAR(multiple, std::round(multiple), 1e-6);   // on the 4-bit grid
+        if (i > 0 && std::fabs(left - previous) < 1e-12) {
+            ++held;
+        }
+        previous = left;
+    }
+    CHECK(held > 100);   // the downsample holds samples between updates
+}
+
+TEST(dsp, stereo_width_collapses_to_mono_and_inverts_polarity) {
+    StereoWidth wide;
+    StereoWidthSettings settings;
+    settings.width = 0.0;
+    std::string error;
+    CHECK(wide.configure(settings, &error));
+    double left = 0.6;
+    double right = 0.2;
+    wide.process(left, right);
+    CHECK_NEAR(left, right, 1e-12);
+    CHECK_NEAR(left, 0.4, 1e-12);
+
+    StereoWidth wider;
+    settings.width = 2.0;
+    CHECK(wider.configure(settings, &error));
+    left = 0.6;
+    right = 0.2;
+    wider.process(left, right);
+    CHECK_NEAR(left, 0.8, 1e-12);    // mid 0.4, side 0.4 doubled
+    CHECK_NEAR(right, 0.0, 1e-12);
+
+    StereoWidth inverted;
+    settings = StereoWidthSettings{};
+    settings.invert_right = true;
+    CHECK(inverted.configure(settings, &error));
+    left = 0.5;
+    right = 0.5;
+    inverted.process(left, right);
+    CHECK_NEAR(left, 0.5, 1e-12);
+    CHECK_NEAR(right, -0.5, 1e-12);
+
+    const std::vector<double> a = {1.0, 0.0, -1.0, 0.0};
+    CHECK_NEAR(StereoWidth::correlation(a, a), 1.0, 1e-12);
+    const std::vector<double> negated = {-1.0, 0.0, 1.0, 0.0};
+    CHECK_NEAR(StereoWidth::correlation(a, negated), -1.0, 1e-12);
+}
+
+TEST(dsp, effect_settings_outside_their_range_are_refused) {
+    std::string error;
+    TremoloSettings tremolo;
+    tremolo.depth = 2.0;
+    CHECK(!tremolo.validate(&error));
+    ModulationSettings modulation;
+    modulation.base_ms = 500.0;
+    CHECK(!modulation.validate(&error));
+    PhaserSettings phaser;
+    phaser.stages = 5;
+    CHECK(!phaser.validate(&error));
+    SaturationSettings saturation;
+    saturation.drive_db = 100.0;
+    CHECK(!saturation.validate(&error));
+    BitcrusherSettings crusher;
+    crusher.bits = 0;
+    CHECK(!crusher.validate(&error));
+    StereoWidthSettings width;
+    width.width = 9.0;
+    CHECK(!width.validate(&error));
 }

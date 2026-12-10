@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.18.3 — modulation, saturation, stereo utility
+
+Added:
+
+* Tremolo, chorus and flanger (one interpolated delay line with a different base
+  delay and feedback), phaser (an allpass chain summed with the dry signal, which
+  is where the notches come from), saturation (tanh with a tone filter),
+  bitcrusher, and a stereo width utility with polarity inversion, mono summing and
+  a correlation meter.
+* Tests: 6 new tests (334 total): tremolo depth measured against its setting,
+  chorus and flanger bounded with feedback, a phaser notch found by frequency
+  scan, saturation putting more than 10% of its energy into the third harmonic
+  where a clean sine has under 1%, every 4-bit sample landing on the grid, and the
+  width utility collapsing, widening, inverting and reporting correlation.
+* One real bug found and fixed: the phaser output the allpass alone, which has a
+  flat magnitude and therefore no notches. It now sums the allpass with the dry
+  signal, which is what a phaser is.
+
 ## 0.18.2 — delay and reverb
 
 Added:

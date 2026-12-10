@@ -51,6 +51,7 @@ add_library(genesis_core STATIC
     engine/dsp/src/biquad.cpp
     engine/dsp/src/dynamics.cpp
     engine/dsp/src/delay.cpp
+    engine/dsp/src/effects.cpp
     engine/project/src/json.cpp
     engine/project/src/session.cpp
     engine/project/src/project.cpp
