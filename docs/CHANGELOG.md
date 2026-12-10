@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.19.32 — The project file carries a tempo map
+
+`Project` gained `tempo`: a list of tempo points with the ramp flag, saved inside the existing
+`tempo` object as `map`. Empty means one tempo, `bpm`, for the whole piece, and an empty map
+adds nothing to the file, so older projects save exactly as they did. A map that breaks the
+rules (not starting at tick 0, points out of order, a ramp on the last point) is refused on
+load with the map's own error instead of being half-read. `project::tempo_map_of()` hands the
+project's tempo to anything that takes a map, and the render's MIDI export now passes it to
+`write_smf_file`, so an exported file carries the ramp.
+
+Measured end to end: a project with a 120 to 60 ramp over sixteen beats, regenerated, exported
+and parsed back, writes 17 or more tempo events, the first at 500000 microseconds per beat and
+the last at 1000000, and at every bar line the tempo in the file is within 1 bpm of the map.
+
+5 new tests (499 total, 43 suites).
+
 ## 0.19.31 — The MIDI export carries a tempo map, ramps included
 
 `write_smf` takes a `TempoMap` as well as the sequence's single bpm. SMF has no ramps, so a

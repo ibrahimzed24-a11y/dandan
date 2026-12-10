@@ -212,6 +212,26 @@ std::vector<std::uint8_t> write_smf(const MidiSequence& sequence, const TempoMap
     return write_smf_with_tempo(sequence, tempo_events_for(tempo, sequence.ppq, sequence.beat_unit, 0), options);
 }
 
+bool write_smf_file(const MidiSequence& sequence, const TempoMap& tempo, const std::string& path,
+                    std::string* error, const SmfWriteOptions& options) {
+    const Bytes bytes = write_smf(sequence, tempo, options);
+    std::ofstream file(path, std::ios::binary | std::ios::trunc);
+    if (!file) {
+        if (error != nullptr) {
+            *error = "cannot open '" + path + "' for writing";
+        }
+        return false;
+    }
+    file.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    if (!file) {
+        if (error != nullptr) {
+            *error = "cannot write '" + path + "'";
+        }
+        return false;
+    }
+    return true;
+}
+
 bool write_smf_file(const MidiSequence& sequence, const std::string& path, std::string* error,
                     const SmfWriteOptions& options) {
     const Bytes bytes = write_smf(sequence, options);

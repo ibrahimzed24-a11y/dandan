@@ -11,6 +11,7 @@
 #include "genesis/groove/groove.hpp"
 #include "genesis/instrument/synth.hpp"
 #include "genesis/midi/sequence.hpp"
+#include "genesis/midi/tempo_map.hpp"
 #include "genesis/mixer/automation.hpp"
 #include "genesis/mixer/mixer.hpp"
 
@@ -45,6 +46,9 @@ struct VizBundle {
 
     const groove::Groove* groove = nullptr;
     const midi::MidiSequence* sequence = nullptr;
+    // The project's tempo map, when it has one. Null means the sequence's single bpm,
+    // which is what the export wrote before the map existed.
+    const midi::TempoMap* tempo = nullptr;
     const mixer::Mixer* mixer = nullptr;
 
     std::vector<std::string> channel_names;

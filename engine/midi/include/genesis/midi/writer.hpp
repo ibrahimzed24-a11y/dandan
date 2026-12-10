@@ -33,4 +33,8 @@ std::vector<std::uint8_t> write_smf(const MidiSequence& sequence, const TempoMap
 bool write_smf_file(const MidiSequence& sequence, const std::string& path, std::string* error,
                     const SmfWriteOptions& options = {});
 
+// The same, with a tempo map instead of the sequence's single bpm.
+bool write_smf_file(const MidiSequence& sequence, const TempoMap& tempo, const std::string& path,
+                    std::string* error, const SmfWriteOptions& options = {});
+
 }  // namespace genesis::midi

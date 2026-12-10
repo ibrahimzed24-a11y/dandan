@@ -130,9 +130,10 @@ as working elsewhere in the repository.
    places each event from the map, so an event in a block that straddles a change is
    within one sample (tested at a 61.7 bpm change mid-block). A segment can now ramp
    instead of stepping, and the conversion is closed form rather than approximated. What
-   is still missing is the way in: the project file stores a single bpm, so a saved piece
-   cannot carry a tempo map or a ramp, and no render or export path builds one. The ramp
-   exists in the engine and in the tests, not in anything the user can save yet.
+   is now in place: the project file carries a tempo map, ramps included, and the render's
+   MIDI export writes it, so a saved piece can carry a ramp and an exported file follows it.
+   What is still missing is a way to author one without editing JSON: no flag, control or
+   generator creates a tempo map yet, and the app still writes one tempo.
    `set_tempo()` re-anchors at the current position and is safe, but it is a global
    change.
 8. **No time-signature changes during playback.** The meter is fixed per

@@ -427,6 +427,19 @@ void merge_locked(pattern::Pattern& generated, const std::vector<pattern::Patter
 
 }  // namespace
 
+midi::TempoMap tempo_map_of(const Project& project) {
+    midi::TempoMap map;
+    if (project.tempo.empty()) {
+        map.set_constant(project.bpm > 0.0 ? project.bpm : 120.0);
+        return map;
+    }
+    std::string error;
+    if (!map.set(project.tempo, &error)) {
+        map.set_constant(project.bpm > 0.0 ? project.bpm : 120.0);
+    }
+    return map;
+}
+
 GenerationResult generate(const Project& project) {
     GenerationResult result;
     // Modulation reaches the generators here: one value per bar for the
@@ -694,6 +707,17 @@ std::string to_json(const Project& project) {
     Value tempo = Value::object();
     tempo.set("bpm", Value::number(project.bpm));
     tempo.set("ppq", Value::integer(project.ppq));
+    if (!project.tempo.empty()) {
+        Value map = Value::array();
+        for (const auto& point : project.tempo) {
+            Value item = Value::object();
+            item.set("tick", Value::integer(static_cast<std::int64_t>(point.tick)));
+            item.set("bpm", Value::number(point.bpm));
+            item.set("ramp", Value::boolean(point.ramp));
+            map.push(std::move(item));
+        }
+        tempo.set("map", std::move(map));
+    }
     root.set("tempo", std::move(tempo));
 
     Value meter = Value::object();
@@ -778,7 +802,40 @@ bool from_json(std::string_view text, Project& out, std::string* error, std::vec
     if (const Value* tempo = root.find("tempo"); tempo != nullptr && tempo->is_object()) {
         read_double(*tempo, "bpm", project.bpm);
         read_int(*tempo, "ppq", project.ppq);
-        collect_unknown(*tempo, {"bpm", "ppq"}, "tempo.", warnings);
+        if (const Value* map = tempo->find("map"); map != nullptr && map->is_array()) {
+            std::vector<midi::TempoPoint> points;
+            for (const auto& item : map->elements()) {
+                if (!item.is_object()) {
+                    if (error != nullptr) *error = "tempo map entry is not an object";
+                    return false;
+                }
+                midi::TempoPoint point;
+                double bpm = project.bpm;
+                std::int64_t tick = 0;
+                bool ramp = false;
+                if (const Value* value = item.find("tick"); value != nullptr && value->is_number()) {
+                    tick = value->as_int64();
+                }
+                if (const Value* value = item.find("bpm"); value != nullptr && value->is_number()) {
+                    bpm = value->as_double();
+                }
+                if (const Value* value = item.find("ramp"); value != nullptr && value->is_bool()) {
+                    ramp = value->as_bool();
+                }
+                point.tick = static_cast<Tick>(tick);
+                point.bpm = bpm;
+                point.ramp = ramp;
+                points.push_back(point);
+            }
+            midi::TempoMap check;
+            std::string map_error;
+            if (!points.empty() && !check.set(points, &map_error)) {
+                if (error != nullptr) *error = "tempo map: " + map_error;
+                return false;
+            }
+            project.tempo = std::move(points);
+        }
+        collect_unknown(*tempo, {"bpm", "ppq", "map"}, "tempo.", warnings);
     }
     if (const Value* meter = root.find("meter"); meter != nullptr && meter->is_object()) {
         read_int(*meter, "beats_per_bar", project.beats_per_bar);

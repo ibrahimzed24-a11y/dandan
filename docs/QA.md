@@ -4,11 +4,11 @@
 
 ```sh
 cmake --build build -j && cd build && ctest --output-on-failure
-./build/genesis_tests              # all 494 tests
+./build/genesis_tests              # all 499 tests
 ./build/genesis_tests scheduler    # one suite
 ```
 
-## Test inventory (494 tests, 43 suites, 0 failures)
+## Test inventory (499 tests, 43 suites, 0 failures)
 
 | Suite | Tests | Covers |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ cmake --build build -j && cd build && ctest --output-on-failure
 | `theory` | 24 | Pitch names and octaves, note-name parsing, 18 scales, aliases, degree maths, snapping, chord construction, quality classification for all 16 named qualities across 12 roots, inversions, voicing ranges, diatonic triads/sevenths in major/harmonic minor/modes/pentatonic, roman numerals, voice leading |
 | `pattern` | 10 | Meter maths (4/4, 3/4, 7/8), id assignment, sorting, range queries, locking, validation of eight distinct defects, monophony |
 | `json` | 9 | Scalars, nesting, number-literal round trip, 64-bit seed integrity, member order, escapes and unicode, eight malformed inputs |
-| `project` | 12 | Byte-identical JSON round trip, large seed, determinism, seed sensitivity, save/load/regenerate, version refusal, foreign-file refusal, unknown-key warnings, locked-note preservation, sequence build |
+| `project` | 17 | Byte-identical JSON round trip, large seed, determinism, seed sensitivity, save/load/regenerate, version refusal, foreign-file refusal, unknown-key warnings, locked-note preservation, sequence build; a tempo map surviving a save and reload byte for byte, an old project saving no map at all, a map that does not start at zero refused on load, the map helper handing a ramp to the scheduler and the export, and a saved ramp reaching an exported MIDI file that parses back with the tempo at every bar line within 1 bpm of the map |
 | `sequence` | 10 | Pairing, ordering (note-off first), duration agreement, clipping, broken-pair detection, append, flatten, channel override, empty case |
 | `scheduler` | 18 | Sample accuracy (±1 sample at 22050), every event once, note pairing, stop/seek/loop flush, tempo change, drift over 2000 blocks, active-table overflow, small buffers, pattern swap mid-playback, guards |
 | `tempo_map` | 12 | Constant map against plain tempo maths, segment integration across a tempo change, tick/sample round trip through three segments, monotonicity and continuity at a change, next-change lookup, six invalid maps, empty map behaviour |

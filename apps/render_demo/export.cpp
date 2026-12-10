@@ -322,7 +322,10 @@ bool write_viz_bundle(VizBundle& bundle, std::string* error) {
     // ---- MIDI --------------------------------------------------------------
     if (bundle.sequence != nullptr) {
         const std::string midi_path = bundle.out_dir + "/" + bundle.file_prefix + ".mid";
-        if (!midi::write_smf_file(*bundle.sequence, midi_path, error)) {
+        const bool ok = bundle.tempo != nullptr
+                            ? midi::write_smf_file(*bundle.sequence, *bundle.tempo, midi_path, error)
+                            : midi::write_smf_file(*bundle.sequence, midi_path, error);
+        if (!ok) {
             return false;
         }
         bundle.written.push_back(midi_path);

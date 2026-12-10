@@ -1189,6 +1189,13 @@ int main(int argc, char** argv) {
     bundle.frames = mix.frames;
     bundle.groove = groove_result.has_value() ? &*groove_result : nullptr;
     bundle.sequence = &sequence;
+    const genesis::midi::TempoMap tempo_map = genesis::project::tempo_map_of(project);
+    if (tempo_map.point_count() > 1) {
+        bundle.tempo = &tempo_map;
+        std::printf("tempo map   : %d points, %.1f to %.1f bpm over the piece\n", tempo_map.point_count(),
+                    tempo_map.bpm_for(0.0), tempo_map.bpm_at(static_cast<genesis::Tick>(options.bars) *
+                                                             genesis::ticks_per_bar(project.ppq, project.beats_per_bar, project.beat_unit)));
+    }
     bundle.mixer = &master_mix;
     bundle.channel_names.clear();
     for (int i = 0; i < master_mix.channel_count(); ++i) {

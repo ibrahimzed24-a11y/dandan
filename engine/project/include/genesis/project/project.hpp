@@ -18,6 +18,7 @@
 #include "genesis/intelligence/intelligence.hpp"
 #include "genesis/melody/melody.hpp"
 #include "genesis/midi/sequence.hpp"
+#include "genesis/midi/tempo_map.hpp"
 #include "genesis/modulation/modulation.hpp"
 #include "genesis/pattern/pattern.hpp"
 
@@ -46,6 +47,11 @@ struct Project {
     int beat_unit = 4;
     theory::Key key;
     std::uint64_t seed = 1;
+
+    // Tempo over the piece. Empty means one tempo, `bpm`, for the whole thing; with
+    // points in it, the piece follows them, ramps included. Saved with the project, so
+    // a saved piece can carry a tempo map instead of a single number.
+    std::vector<midi::TempoPoint> tempo;
 
     melody::Settings melody;
     harmony::Settings harmony;
@@ -102,6 +108,10 @@ struct GenerationResult {
 
 // Deterministic: the same project fields always produce the same patterns.
 GenerationResult generate(const Project& project);
+
+// The project's tempo as a map the scheduler and the MIDI export take. With no points
+// it is one constant tempo at `project.bpm`; with points it is exactly those points.
+midi::TempoMap tempo_map_of(const Project& project);
 
 // Regenerates the melody and harmony patterns and stores them in the project.
 // Locked notes from the existing patterns are preserved: a generated note that

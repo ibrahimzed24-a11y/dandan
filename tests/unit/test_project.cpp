@@ -1,8 +1,11 @@
 #include "genesis/project/project.hpp"
 #include "harness.hpp"
+#include "genesis/midi/writer.hpp"
+#include "smf_parse.hpp"
 
 #include <algorithm>
 #include <cstdio>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -326,4 +329,96 @@ TEST(project, the_register_settings_survive_a_save_and_reload) {
     CHECK_EQ(loaded.intelligence.register_high_pitch, 88);
     CHECK_EQ(loaded.intelligence.register_octaves, 2);
     CHECK_EQ(to_json(loaded), first);
+}
+
+// ---- the project carrying a tempo map ----
+
+TEST(project, a_tempo_map_survives_a_save_and_reload) {
+    Project project = make_project();
+    project.tempo = {{0, 120.0, true}, {4 * 4 * 960, 60.0, false}};
+    std::string error;
+    const std::string first = to_json(project);
+    Project loaded;
+    CHECK(from_json(first, loaded, &error));
+    CHECK_EQ(loaded.tempo.size(), std::size_t{2});
+    CHECK_EQ(loaded.tempo[0].tick, Tick{0});
+    CHECK_NEAR(loaded.tempo[0].bpm, 120.0, 1e-9);
+    CHECK(loaded.tempo[0].ramp);
+    CHECK_EQ(loaded.tempo[1].tick, Tick{4 * 4 * 960});
+    CHECK_NEAR(loaded.tempo[1].bpm, 60.0, 1e-9);
+    CHECK(!loaded.tempo[1].ramp);
+    CHECK_EQ(to_json(loaded), first);
+}
+
+TEST(project, a_project_without_a_tempo_map_saves_one_tempo_and_reads_back_the_same) {
+    Project project = make_project();
+    project.bpm = 124.0;
+    std::string error;
+    const std::string first = to_json(project);
+    CHECK(first.find("\"map\"") == std::string::npos);   // nothing added to an old file
+    Project loaded;
+    CHECK(from_json(first, loaded, &error));
+    CHECK(loaded.tempo.empty());
+    const midi::TempoMap map = tempo_map_of(loaded);
+    CHECK_EQ(map.point_count(), 1);
+    CHECK_NEAR(map.bpm_at(100000), 124.0, 1e-9);
+}
+
+TEST(project, a_tempo_map_that_does_not_start_at_zero_is_refused_on_load) {
+    Project project = make_project();
+    project.tempo = {{0, 120.0, false}, {4 * 960, 90.0, false}};
+    std::string error;
+    std::string text = to_json(project);
+    // Move the first point off zero, which no map may do.
+    const std::string needle = "\"tick\": 0";
+    const std::size_t at = text.find(needle);
+    CHECK(at != std::string::npos);
+    text.replace(at, needle.size(), "\"tick\": 480");
+    Project loaded;
+    error.clear();
+    CHECK(!from_json(text, loaded, &error));
+    CHECK(error.find("tempo map") != std::string::npos);
+}
+
+TEST(project, the_tempo_map_helper_hands_the_ramp_to_the_scheduler_and_the_export) {
+    Project project = make_project();
+    project.tempo = {{0, 120.0, true}, {4 * 4 * 960, 60.0, false}};
+    const midi::TempoMap map = tempo_map_of(project);
+    CHECK_EQ(map.point_count(), 2);
+    CHECK_NEAR(map.bpm_for(0.0), 120.0, 1e-9);
+    CHECK_NEAR(map.bpm_for(2.0 * 4 * 960), 90.0, 1e-9);
+    CHECK_NEAR(map.bpm_for(4.0 * 4 * 960), 60.0, 1e-9);
+}
+
+TEST(project, a_saved_ramp_reaches_the_exported_midi_file) {
+    // The whole path: a project with a tempo map, its generated sequence, the export with
+    // that map, and an independent parse of the bytes that came out.
+    Project project = make_project();
+    project.bpm = 120.0;
+    project.melody.bars = 4;
+    project.harmony.bars = 4;
+    project.tempo = {{0, 120.0, true}, {4 * 4 * 960, 60.0, false}};
+    regenerate(project);
+    const midi::MidiSequence sequence = build_sequence(project);
+    const std::string path = temp_path("ramp.mid");
+    std::string error;
+    CHECK(midi::write_smf_file(sequence, tempo_map_of(project), path, &error));
+
+    std::vector<std::uint8_t> bytes;
+    {
+        std::ifstream file(path, std::ios::binary);
+        CHECK(file.good());
+        bytes.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+    }
+    const genesis_test::SmfFile parsed = genesis_test::parse_smf(bytes);
+    CHECK(parsed.ok());
+    CHECK(parsed.tempo_events.size() >= 17);
+    CHECK_EQ(parsed.tempo_events.front().second, 500000U);   // 120 bpm at the start
+    CHECK_EQ(parsed.tempo_events.back().second, 1000000U);   // 60 bpm at the end
+    for (const auto& entry : parsed.tempo_events) {
+        if (entry.first % (4 * 960) != 0) continue;
+        const double written = 60000000.0 / static_cast<double>(entry.second);
+        CHECK_NEAR(written, tempo_map_of(project).bpm_for(static_cast<double>(entry.first)), 1.0);
+    }
+    std::remove(path.c_str());
 }
