@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.1 — modulation in the project and in the generators
+
+Added:
+
+* `engines.modulation` in the project file: LFOs, step sequences, macros and
+  routes round trip, and a reloaded project regenerates the same notes.
+* Modulation reaches three generators: `melody.density`, `bass.density` and
+  `arp.gate` are sampled once per bar and scale the setting, so a routed LFO
+  thins the melody, opens the bass and shortens the arpeggio. With no routes the
+  multipliers are 1.0 and generation is bit-identical to before (tested).
+* `project::build_sequence` appends an automation track when the project has CC
+  routes.
+* Tests: 6 new tests (203 total, 19 suites).
+
 ## 0.6.0 — modulation
 
 Added:

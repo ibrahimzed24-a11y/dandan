@@ -132,7 +132,8 @@ pattern::Pattern make_shell(const Settings& settings, const char* name, TrackId 
 
 // One arpeggio cycle over [span_start, span_end).
 void arpeggiate_span(const std::vector<int>& voicing, const Settings& settings, Rng& rng,
-                     Tick span_start, Tick span_end, pattern::Pattern& out) {
+                     Tick span_start, Tick span_end, pattern::Pattern& out,
+                     const std::vector<double>* gate_per_bar = nullptr) {
     const std::vector<int> cycle = expand_order(voicing, settings.order, settings.octaves,
                                                 settings.custom_order);
     if (cycle.empty() || span_end <= span_start) {
@@ -150,7 +151,16 @@ void arpeggiate_span(const std::vector<int>& voicing, const Settings& settings, 
             : static_cast<std::size_t>(i) % cycle.size();
         pattern::Note note;
         note.start = span_start + static_cast<Tick>(i) * step_ticks;
-        note.duration = std::max<Tick>(1, static_cast<Tick>(std::llround(static_cast<double>(step_ticks) * settings.gate)));
+        double gate = settings.gate;
+        if (gate_per_bar != nullptr && !gate_per_bar->empty()) {
+            const Tick bar = genesis::ticks_per_bar(settings.ppq, settings.beats_per_bar, settings.beat_unit);
+            if (bar > 0) {
+                const std::size_t bar_index = static_cast<std::size_t>(note.start / bar);
+                gate *= (*gate_per_bar)[std::min(bar_index, gate_per_bar->size() - 1)];
+            }
+        }
+        gate = std::clamp(gate, 0.02, 1.0);
+        note.duration = std::max<Tick>(1, static_cast<Tick>(std::llround(static_cast<double>(step_ticks) * gate)));
         note.pitch = cycle[index];
         const bool on_beat = (i % settings.division) == 0;
         int velocity = settings.velocity;
@@ -173,7 +183,8 @@ pattern::Pattern generate(const std::vector<int>& voicing, const Settings& setti
 }
 
 pattern::Pattern generate_progression(const harmony::Progression& progression,
-                                      const Settings& settings, Rng& rng) {
+                                      const Settings& settings, Rng& rng,
+                                      const std::vector<double>* gate_per_bar) {
     pattern::Pattern out = make_shell(settings, "Arpeggio", 4);
     const Tick length = out.length_ticks();
     for (const auto& span : progression.chords) {
@@ -182,7 +193,7 @@ pattern::Pattern generate_progression(const harmony::Progression& progression,
         if (end <= start) {
             continue;
         }
-        arpeggiate_span(span.voicing, settings, rng, start, end, out);
+        arpeggiate_span(span.voicing, settings, rng, start, end, out, gate_per_bar);
     }
     out.sort_notes();
     return out;

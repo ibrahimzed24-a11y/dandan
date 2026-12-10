@@ -60,6 +60,7 @@ pattern::Pattern generate(const std::vector<int>& voicing, const Settings& setti
 // Arpeggiates every chord of a progression inside its own span, so the arpeggio
 // changes chord with the harmony.
 pattern::Pattern generate_progression(const harmony::Progression& progression,
-                                      const Settings& settings, Rng& rng);
+                                      const Settings& settings, Rng& rng,
+                                      const std::vector<double>* gate_per_bar = nullptr);
 
 }  // namespace genesis::arpeggiator

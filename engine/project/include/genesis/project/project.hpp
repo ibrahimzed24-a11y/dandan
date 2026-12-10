@@ -17,6 +17,7 @@
 #include "genesis/intelligence/intelligence.hpp"
 #include "genesis/melody/melody.hpp"
 #include "genesis/midi/sequence.hpp"
+#include "genesis/modulation/modulation.hpp"
 #include "genesis/pattern/pattern.hpp"
 #include "genesis/rhythm/rhythm.hpp"
 #include "genesis/theory/key.hpp"
@@ -47,6 +48,7 @@ struct Project {
     arpeggiator::Settings arpeggiator;
     bassline::Settings bassline;
     intelligence::Settings intelligence;
+    modulation::Settings modulation;
 
     std::vector<pattern::Pattern> patterns;
 };

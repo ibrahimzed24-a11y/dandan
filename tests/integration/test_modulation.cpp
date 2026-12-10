@@ -1,6 +1,7 @@
 // Modulation: LFO shapes, synced rates, step and random sources, macros,
 // routing to CC, and the automation track that comes out of it.
 #include "genesis/modulation/modulation.hpp"
+#include "genesis/project/project.hpp"
 #include "harness.hpp"
 
 #include <cmath>
@@ -259,4 +260,190 @@ TEST(modulation, modulation_is_a_function_of_the_tick_not_of_call_order) {
     engine.source_value("sweep", 1);
     const double again = engine.source_value("sweep", 1234);
     CHECK_NEAR(forward, again, 1e-12);
+}
+
+// ------------------------------------------- modulation reaches the generators ----
+
+namespace {
+
+project::Project modulated_project() {
+    project::Project project;
+    project.seed = 20261210;
+    project.bpm = 124.0;
+    project.key = theory::Key::from(9, theory::ScaleId::NaturalMinor);
+    project.melody.bars = 4;
+    project.harmony.bars = 4;
+    project.rhythm.bars = 4;
+    project.arpeggiator.bars = 4;
+    project.bassline.bars = 4;
+    project.melody.density = 0.8;
+    project.bassline.density = 1.0;
+    project.bassline.division = 2;
+    project.modulation.ppq = project.ppq;
+    project.modulation.bpm = project.bpm;
+    project.modulation.beats_per_bar = project.beats_per_bar;
+    project.modulation.beat_unit = project.beat_unit;
+    return project;
+}
+
+// A one-step-per-bar sequence of 0 or 1, so each bar is either on or off.
+void add_bar_gate(project::Project& project, const std::string& parameter, const std::vector<double>& per_bar) {
+    modulation::StepSequence sequence;
+    sequence.name = "gate_" + parameter;
+    sequence.steps = per_bar;
+    sequence.rate = {1.0, modulation::RateUnit::Bars};
+    project.modulation.steps.push_back(sequence);
+    modulation::Route route;
+    route.source = sequence.name;
+    route.destination = modulation::Destination::Parameter;
+    route.parameter = parameter;
+    project.modulation.routes.push_back(route);
+}
+
+int notes_starting_in_bar(const pattern::Pattern& pattern, int bar) {
+    const Tick bar_ticks = pattern.ticks_per_bar();
+    int count = 0;
+    for (const auto& note : pattern.notes) {
+        if (note.start >= bar_ticks * bar && note.start < bar_ticks * (bar + 1)) {
+            ++count;
+        }
+    }
+    return count;
+}
+
+}  // namespace
+
+TEST(modulation, a_route_on_melody_density_silences_the_bars_it_gates) {
+    project::Project project = modulated_project();
+    const auto without = project::generate(project);
+    CHECK(notes_starting_in_bar(without.melody, 1) > 0);
+    CHECK(notes_starting_in_bar(without.melody, 2) > 0);
+
+    add_bar_gate(project, "melody.density", {1.0, 0.0, 1.0, 0.0});
+    const auto gated = project::generate(project);
+    CHECK(notes_starting_in_bar(gated.melody, 0) > 0);
+    CHECK_EQ(notes_starting_in_bar(gated.melody, 1), 0);
+    CHECK(notes_starting_in_bar(gated.melody, 2) > 0);
+    CHECK_EQ(notes_starting_in_bar(gated.melody, 3), 0);
+}
+
+TEST(modulation, a_route_on_bass_density_thins_only_the_bars_it_targets) {
+    project::Project project = modulated_project();
+    const auto without = project::generate(project);
+    const int full = notes_starting_in_bar(without.bass, 1);
+    CHECK(full > 0);
+
+    add_bar_gate(project, "bass.density", {1.0, 0.0, 1.0, 1.0});
+    const auto gated = project::generate(project);
+    CHECK_EQ(notes_starting_in_bar(gated.bass, 1), 0);
+    CHECK_EQ(notes_starting_in_bar(gated.bass, 2), full);
+}
+
+TEST(modulation, a_route_on_arp_gate_shortens_the_notes_in_the_bar_it_targets) {
+    project::Project project = modulated_project();
+    const auto without = project::generate(project);
+    const Tick bar = without.arpeggio.ticks_per_bar();
+    auto mean_duration = [](const pattern::Pattern& pattern, int bar_index) {
+        const Tick bar_ticks = pattern.ticks_per_bar();
+        double total = 0.0;
+        int count = 0;
+        for (const auto& note : pattern.notes) {
+            if (note.start >= bar_ticks * bar_index && note.start < bar_ticks * (bar_index + 1)) {
+                total += static_cast<double>(note.duration);
+                ++count;
+            }
+        }
+        return count > 0 ? total / count : 0.0;
+    };
+    const double plain = mean_duration(without.arpeggio, 1);
+    CHECK(plain > 0.0);
+
+    add_bar_gate(project, "arp.gate", {1.0, 0.25, 1.0, 1.0});
+    const auto gated = project::generate(project);
+    const double shortened = mean_duration(gated.arpeggio, 1);
+    CHECK(shortened > 0.0);
+    CHECK(shortened < plain * 0.6);
+    CHECK_NEAR(mean_duration(gated.arpeggio, 2), plain, 1.0);
+    (void)bar;
+}
+
+TEST(modulation, with_no_routes_generation_is_unchanged) {
+    project::Project project = modulated_project();
+    const auto a = project::generate(project).melody.notes;
+    project.modulation.lfos.push_back(Lfo{"unused", Wave::Sine, {1.0, RateUnit::Bars}, 1.0, 0.0, 0.0});
+    const auto b = project::generate(project).melody.notes;
+    CHECK_EQ(a.size(), b.size());
+    for (std::size_t i = 0; i < a.size() && i < b.size(); ++i) {
+        CHECK_EQ(a[i].pitch, b[i].pitch);
+        CHECK_EQ(a[i].start, b[i].start);
+        CHECK_EQ(a[i].velocity, b[i].velocity);
+    }
+}
+
+TEST(modulation, the_project_file_stores_the_modulation_and_reproduces_it) {
+    project::Project project = modulated_project();
+    add_bar_gate(project, "melody.density", {1.0, 0.0, 1.0, 0.0});
+    Lfo lfo;
+    lfo.name = "sweep";
+    lfo.wave = Wave::Triangle;
+    lfo.rate = {0.5, RateUnit::Bars};
+    project.modulation.lfos.push_back(lfo);
+    modulation::Macro macro;
+    macro.name = "energy";
+    macro.value = 0.7;
+    project.modulation.macros.push_back(macro);
+    Route cc;
+    cc.source = "energy";
+    cc.destination = Destination::Cc;
+    cc.cc = 74;
+    project.modulation.routes.push_back(cc);
+
+    const std::string text = project::to_json(project);
+    project::Project reloaded;
+    std::string error;
+    std::vector<std::string> warnings;
+    CHECK(project::from_json(text, reloaded, &error, &warnings));
+    CHECK_EQ(reloaded.modulation.lfos.size(), static_cast<std::size_t>(1));
+    CHECK_EQ(reloaded.modulation.lfos[0].name, std::string("sweep"));
+    CHECK(reloaded.modulation.lfos[0].wave == Wave::Triangle);
+    CHECK_NEAR(reloaded.modulation.lfos[0].rate.value, 0.5, 1e-12);
+    CHECK(reloaded.modulation.lfos[0].rate.unit == RateUnit::Bars);
+    CHECK_EQ(reloaded.modulation.macros.size(), static_cast<std::size_t>(1));
+    CHECK_EQ(reloaded.modulation.routes.size(), static_cast<std::size_t>(2));
+    CHECK_EQ(reloaded.modulation.routes[1].cc, 74);
+    CHECK_EQ(reloaded.modulation.steps.size(), static_cast<std::size_t>(1));
+    CHECK_EQ(reloaded.modulation.steps[0].steps.size(), static_cast<std::size_t>(4));
+
+    // And the reloaded project regenerates the same gated melody.
+    const auto original = project::generate(project);
+    const auto again = project::generate(reloaded);
+    CHECK_EQ(original.melody.notes.size(), again.melody.notes.size());
+    for (std::size_t i = 0; i < original.melody.notes.size() && i < again.melody.notes.size(); ++i) {
+        CHECK_EQ(original.melody.notes[i].pitch, again.melody.notes[i].pitch);
+        CHECK_EQ(original.melody.notes[i].start, again.melody.notes[i].start);
+    }
+}
+
+TEST(modulation, a_project_with_a_cc_route_exports_automation_in_its_sequence) {
+    project::Project project = modulated_project();
+    project::regenerate(project);
+    CHECK_EQ(project::build_sequence(project).tracks.size(), static_cast<std::size_t>(5));
+    modulation::Macro macro;
+    macro.name = "energy";
+    macro.value = 0.5;
+    project.modulation.macros.push_back(macro);
+    Route cc;
+    cc.source = "energy";
+    cc.destination = Destination::Cc;
+    cc.cc = 1;
+    project.modulation.routes.push_back(cc);
+    const auto sequence = project::build_sequence(project);
+    CHECK_EQ(sequence.tracks.size(), static_cast<std::size_t>(6));
+    CHECK(!sequence.tracks.back().events.empty());
+    for (const auto& event : sequence.tracks.back().events) {
+        CHECK(event.type == midi::MidiEventType::ControlChange);
+        CHECK_EQ(event.controller, 1);
+    }
+    std::string error;
+    CHECK(sequence.validate(&error));
 }

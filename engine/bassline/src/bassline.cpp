@@ -42,7 +42,7 @@ const harmony::ChordSpan* span_at(const harmony::Progression& progression, Tick 
 }  // namespace
 
 pattern::Pattern generate(const theory::Key& key, const harmony::Progression& progression,
-                          const Settings& settings, Rng& rng) {
+                          const Settings& settings, Rng& rng, const std::vector<double>* density_per_bar) {
     pattern::Pattern out;
     out.name = "Bass";
     out.ppq = settings.ppq;
@@ -66,7 +66,12 @@ pattern::Pattern generate(const theory::Key& key, const harmony::Progression& pr
     const int slots = static_cast<int>(length / step_ticks);
     for (int i = 0; i < slots; ++i) {
         const Tick slot_tick = static_cast<Tick>(i) * step_ticks;
-        if (!rng.chance(settings.density)) {
+        double density = settings.density;
+        if (density_per_bar != nullptr && !density_per_bar->empty() && bar_ticks > 0) {
+            const std::size_t index = static_cast<std::size_t>(slot_tick / bar_ticks);
+            density *= (*density_per_bar)[std::min(index, density_per_bar->size() - 1)];
+        }
+        if (!rng.chance(std::clamp(density, 0.0, 1.0))) {
             continue;
         }
         const harmony::ChordSpan* span = span_at(progression, slot_tick);

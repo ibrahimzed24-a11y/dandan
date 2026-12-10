@@ -20,6 +20,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace genesis::melody {
 
@@ -59,6 +60,10 @@ struct Settings {
     bool validate(std::string* error) const;
 };
 
-pattern::Pattern generate(const theory::Key& key, const Settings& settings, Rng& rng);
+// `density_per_bar` (optional) scales the density bar by bar, which is how a
+// modulated melody density reaches the generator. nullptr keeps the setting as
+// given, so existing callers and files are unaffected.
+pattern::Pattern generate(const theory::Key& key, const Settings& settings, Rng& rng,
+                          const std::vector<double>* density_per_bar = nullptr);
 
 }  // namespace genesis::melody

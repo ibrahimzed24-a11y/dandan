@@ -18,6 +18,7 @@
 #include "genesis/theory/key.hpp"
 
 #include <string>
+#include <vector>
 
 namespace genesis::bassline {
 
@@ -45,7 +46,10 @@ struct Settings {
     bool validate(std::string* error) const;
 };
 
+// `density_per_bar` (optional) scales the density bar by bar, so a modulated
+// bass density reaches the generator. nullptr keeps the setting as given.
 pattern::Pattern generate(const theory::Key& key, const harmony::Progression& progression,
-                          const Settings& settings, Rng& rng);
+                          const Settings& settings, Rng& rng,
+                          const std::vector<double>* density_per_bar = nullptr);
 
 }  // namespace genesis::bassline

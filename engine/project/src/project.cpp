@@ -168,6 +168,83 @@ json::Value intelligence_to_json(const intelligence::Settings& settings) {
     return out;
 }
 
+bool read_double(const Value& object, const char* key, double& out);
+
+json::Value rate_to_json(const modulation::Rate& rate) {
+    Value out = Value::object();
+    out.set("value", Value::number(rate.value));
+    out.set("unit", Value::string(modulation::rate_unit_name(rate.unit)));
+    return out;
+}
+
+void rate_from_json(const Value& object, modulation::Rate& rate) {
+    read_double(object, "value", rate.value);
+    if (const Value* unit = object.find("unit"); unit != nullptr && unit->is_string()) {
+        modulation::RateUnit parsed = rate.unit;
+        if (modulation::parse_rate_unit(unit->as_string(), &parsed)) {
+            rate.unit = parsed;
+        }
+    }
+}
+
+json::Value modulation_to_json(const modulation::Settings& settings) {
+    Value out = Value::object();
+    out.set("ppq", Value::integer(settings.ppq));
+    out.set("bpm", Value::number(settings.bpm));
+    out.set("beats_per_bar", Value::integer(settings.beats_per_bar));
+    out.set("beat_unit", Value::integer(settings.beat_unit));
+    out.set("resolution_per_beat", Value::integer(settings.resolution_per_beat));
+    Value lfos = Value::array();
+    for (const auto& lfo : settings.lfos) {
+        Value item = Value::object();
+        item.set("name", Value::string(lfo.name));
+        item.set("wave", Value::string(modulation::wave_name(lfo.wave)));
+        item.set("rate", rate_to_json(lfo.rate));
+        item.set("depth", Value::number(lfo.depth));
+        item.set("offset", Value::number(lfo.offset));
+        item.set("phase", Value::number(lfo.phase));
+        lfos.push(std::move(item));
+    }
+    out.set("lfos", std::move(lfos));
+    Value steps = Value::array();
+    for (const auto& sequence : settings.steps) {
+        Value item = Value::object();
+        item.set("name", Value::string(sequence.name));
+        Value values = Value::array();
+        for (double step : sequence.steps) {
+            values.push(Value::number(step));
+        }
+        item.set("steps", std::move(values));
+        item.set("rate", rate_to_json(sequence.rate));
+        item.set("smooth", Value::boolean(sequence.smooth));
+        steps.push(std::move(item));
+    }
+    out.set("steps", std::move(steps));
+    Value macros = Value::array();
+    for (const auto& macro : settings.macros) {
+        Value item = Value::object();
+        item.set("name", Value::string(macro.name));
+        item.set("value", Value::number(macro.value));
+        macros.push(std::move(item));
+    }
+    out.set("macros", std::move(macros));
+    Value routes = Value::array();
+    for (const auto& route : settings.routes) {
+        Value item = Value::object();
+        item.set("source", Value::string(route.source));
+        item.set("destination", Value::string(route.destination == modulation::Destination::Cc ? "cc" : "parameter"));
+        item.set("cc", Value::integer(route.cc));
+        item.set("channel", Value::integer(route.channel));
+        item.set("parameter", Value::string(route.parameter));
+        item.set("depth", Value::number(route.depth));
+        item.set("minimum", Value::number(route.minimum));
+        item.set("maximum", Value::number(route.maximum));
+        routes.push(std::move(item));
+    }
+    out.set("routes", std::move(routes));
+    return out;
+}
+
 bool read_int(const Value& object, const char* key, int& out) {
     const Value* member = object.find(key);
     if (member == nullptr || !member->is_number()) {
@@ -299,13 +376,32 @@ void merge_locked(pattern::Pattern& generated, const std::vector<pattern::Patter
 
 GenerationResult generate(const Project& project) {
     GenerationResult result;
+    // Modulation reaches the generators here: one value per bar for the
+    // parameters a route targets. With no routes the multipliers are all 1.0 and
+    // generation is bit-identical to a project without modulation.
+    modulation::Engine modulation_engine;
+    modulation_engine.configure(project.modulation, project.seed);
+    const Tick bar_ticks = genesis::ticks_per_bar(project.ppq, project.beats_per_bar, project.beat_unit);
+    auto per_bar = [&](const char* parameter, int bars) {
+        std::vector<double> values;
+        const int count = std::max(1, bars);
+        values.reserve(static_cast<std::size_t>(count));
+        for (int b = 0; b < count; ++b) {
+            values.push_back(modulation_engine.parameter(parameter, bar_ticks * static_cast<Tick>(b), 1.0));
+        }
+        return values;
+    };
+    const std::vector<double> melody_density = per_bar("melody.density", project.melody.bars);
+    const std::vector<double> bass_density = per_bar("bass.density", project.bassline.bars);
+    const std::vector<double> arp_gate = per_bar("arp.gate", project.arpeggiator.bars);
+
     Rng melody_rng(project.seed);
     melody::Settings melody_settings = project.melody;
     melody_settings.ppq = project.ppq;
     melody_settings.bars = project.melody.bars;
     melody_settings.beats_per_bar = project.beats_per_bar;
     melody_settings.beat_unit = project.beat_unit;
-    result.melody = melody::generate(project.key, melody_settings, melody_rng);
+    result.melody = melody::generate(project.key, melody_settings, melody_rng, &melody_density);
 
     // The harmony engine draws from the same seed but its own stream position,
     // so changing the melody settings cannot silently change the chords.
@@ -339,14 +435,14 @@ GenerationResult generate(const Project& project) {
     arp_settings.ppq = project.ppq;
     arp_settings.beats_per_bar = project.beats_per_bar;
     arp_settings.beat_unit = project.beat_unit;
-    result.arpeggio = arpeggiator::generate_progression(result.progression, arp_settings, arp_rng);
+    result.arpeggio = arpeggiator::generate_progression(result.progression, arp_settings, arp_rng, &arp_gate);
 
     Rng bass_rng(project.seed ^ 0x9FB21C651E98DF25ULL);
     bassline::Settings bass_settings = project.bassline;
     bass_settings.ppq = project.ppq;
     bass_settings.beats_per_bar = project.beats_per_bar;
     bass_settings.beat_unit = project.beat_unit;
-    result.bass = bassline::generate(project.key, result.progression, bass_settings, bass_rng);
+    result.bass = bassline::generate(project.key, result.progression, bass_settings, bass_rng, &bass_density);
 
     result.melody.track = 0;
     result.harmony.track = 1;
@@ -395,6 +491,14 @@ midi::MidiSequence build_sequence(const Project& project) {
         }
         sequence.tracks.push_back(midi::compile_pattern(pattern, options));
         ++index;
+    }
+
+    // Automation goes last, so the note tracks keep their positions and an
+    // existing project's note data does not move when routes are added.
+    if (!project.modulation.routes.empty()) {
+        modulation::Engine automation;
+        automation.configure(project.modulation, project.seed);
+        automation.add_to_sequence(sequence, sequence.length_ticks());
     }
     return sequence;
 }
@@ -446,6 +550,7 @@ std::string to_json(const Project& project) {
     engines.set("arpeggiator", arpeggiator_to_json(project.arpeggiator));
     engines.set("bassline", bassline_to_json(project.bassline));
     engines.set("intelligence", intelligence_to_json(project.intelligence));
+    engines.set("modulation", modulation_to_json(project.modulation));
     root.set("engines", std::move(engines));
 
     Value patterns = Value::array();
@@ -704,7 +809,113 @@ bool from_json(std::string_view text, Project& out, std::string* error, std::vec
                              "strong_beats_only"},
                             "engines.intelligence.", warnings);
         }
-        collect_unknown(*engines, {"melody", "harmony", "rhythm", "arpeggiator", "bassline", "intelligence"},
+        if (const Value* modulation = engines->find("modulation");
+            modulation != nullptr && modulation->is_object()) {
+            auto& s = project.modulation;
+            read_int(*modulation, "ppq", s.ppq);
+            read_double(*modulation, "bpm", s.bpm);
+            read_int(*modulation, "beats_per_bar", s.beats_per_bar);
+            read_int(*modulation, "beat_unit", s.beat_unit);
+            read_int(*modulation, "resolution_per_beat", s.resolution_per_beat);
+            if (const Value* lfos = modulation->find("lfos"); lfos != nullptr && lfos->is_array()) {
+                s.lfos.clear();
+                for (const auto& element : lfos->elements()) {
+                    if (!element.is_object()) {
+                        continue;
+                    }
+                    modulation::Lfo lfo;
+                    if (const Value* name = element.find("name"); name != nullptr && name->is_string()) {
+                        lfo.name = name->as_string();
+                    }
+                    if (const Value* wave = element.find("wave"); wave != nullptr && wave->is_string()) {
+                        modulation::Wave parsed_wave = lfo.wave;
+                        if (modulation::parse_wave(wave->as_string(), &parsed_wave)) {
+                            lfo.wave = parsed_wave;
+                        } else if (warnings != nullptr) {
+                            warnings->push_back("unknown LFO wave '" + wave->as_string() + "' ignored");
+                        }
+                    }
+                    if (const Value* rate = element.find("rate"); rate != nullptr && rate->is_object()) {
+                        rate_from_json(*rate, lfo.rate);
+                    }
+                    read_double(element, "depth", lfo.depth);
+                    read_double(element, "offset", lfo.offset);
+                    read_double(element, "phase", lfo.phase);
+                    s.lfos.push_back(std::move(lfo));
+                }
+            }
+            if (const Value* steps = modulation->find("steps"); steps != nullptr && steps->is_array()) {
+                s.steps.clear();
+                for (const auto& element : steps->elements()) {
+                    if (!element.is_object()) {
+                        continue;
+                    }
+                    modulation::StepSequence sequence;
+                    if (const Value* name = element.find("name"); name != nullptr && name->is_string()) {
+                        sequence.name = name->as_string();
+                    }
+                    if (const Value* values = element.find("steps"); values != nullptr && values->is_array()) {
+                        sequence.steps.clear();
+                        for (const auto& value : values->elements()) {
+                            sequence.steps.push_back(value.as_double(0.0));
+                        }
+                    }
+                    if (const Value* rate = element.find("rate"); rate != nullptr && rate->is_object()) {
+                        rate_from_json(*rate, sequence.rate);
+                    }
+                    read_bool(element, "smooth", sequence.smooth);
+                    s.steps.push_back(std::move(sequence));
+                }
+            }
+            if (const Value* macros = modulation->find("macros"); macros != nullptr && macros->is_array()) {
+                s.macros.clear();
+                for (const auto& element : macros->elements()) {
+                    if (!element.is_object()) {
+                        continue;
+                    }
+                    modulation::Macro macro;
+                    if (const Value* name = element.find("name"); name != nullptr && name->is_string()) {
+                        macro.name = name->as_string();
+                    }
+                    read_double(element, "value", macro.value);
+                    s.macros.push_back(std::move(macro));
+                }
+            }
+            if (const Value* routes = modulation->find("routes"); routes != nullptr && routes->is_array()) {
+                s.routes.clear();
+                for (const auto& element : routes->elements()) {
+                    if (!element.is_object()) {
+                        continue;
+                    }
+                    modulation::Route route;
+                    if (const Value* source = element.find("source"); source != nullptr && source->is_string()) {
+                        route.source = source->as_string();
+                    }
+                    if (const Value* destination = element.find("destination");
+                        destination != nullptr && destination->is_string()) {
+                        route.destination = destination->as_string() == "parameter"
+                            ? modulation::Destination::Parameter
+                            : modulation::Destination::Cc;
+                    }
+                    read_int(element, "cc", route.cc);
+                    read_int(element, "channel", route.channel);
+                    if (const Value* parameter = element.find("parameter");
+                        parameter != nullptr && parameter->is_string()) {
+                        route.parameter = parameter->as_string();
+                    }
+                    read_double(element, "depth", route.depth);
+                    read_double(element, "minimum", route.minimum);
+                    read_double(element, "maximum", route.maximum);
+                    s.routes.push_back(std::move(route));
+                }
+            }
+            collect_unknown(*modulation,
+                            {"ppq", "bpm", "beats_per_bar", "beat_unit", "resolution_per_beat", "lfos",
+                             "steps", "macros", "routes"},
+                            "engines.modulation.", warnings);
+        }
+        collect_unknown(*engines,
+                        {"melody", "harmony", "rhythm", "arpeggiator", "bassline", "intelligence", "modulation"},
                         "engines.", warnings);
     }
 

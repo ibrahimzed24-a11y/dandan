@@ -5,6 +5,23 @@
 #include <vector>
 
 namespace genesis::melody {
+
+namespace {
+
+// Bar-by-bar density multiplier from a modulation route, 1.0 when there is none.
+double bar_density_scale(const std::vector<double>* per_bar, Tick tick, const Settings& settings) {
+    if (per_bar == nullptr || per_bar->empty()) {
+        return 1.0;
+    }
+    const Tick bar = genesis::ticks_per_bar(settings.ppq, settings.beats_per_bar, settings.beat_unit);
+    if (bar <= 0) {
+        return 1.0;
+    }
+    const std::size_t index = static_cast<std::size_t>(tick / bar);
+    return (*per_bar)[std::min(index, per_bar->size() - 1)];
+}
+
+}  // namespace
 namespace {
 
 struct Step {
@@ -97,7 +114,8 @@ bool Settings::validate(std::string* error) const {
     return true;
 }
 
-pattern::Pattern generate(const theory::Key& key, const Settings& settings, Rng& rng) {
+pattern::Pattern generate(const theory::Key& key, const Settings& settings, Rng& rng,
+                          const std::vector<double>* density_per_bar) {
     pattern::Pattern out;
     out.name = "Melody";
     out.ppq = settings.ppq;
@@ -165,7 +183,8 @@ pattern::Pattern generate(const theory::Key& key, const Settings& settings, Rng&
             if (start >= length) {
                 break;
             }
-            if (!rng.chance(settings.density * settings.note_probability)) {
+            const double density = settings.density * bar_density_scale(density_per_bar, start, settings);
+            if (!rng.chance(std::clamp(density, 0.0, 1.0) * settings.note_probability)) {
                 continue;
             }
             if (rng.chance(settings.rest_probability)) {

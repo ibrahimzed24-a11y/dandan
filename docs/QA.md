@@ -4,11 +4,11 @@
 
 ```sh
 cmake --build build -j && cd build && ctest --output-on-failure
-./build/genesis_tests              # all 197 tests
+./build/genesis_tests              # all 203 tests
 ./build/genesis_tests scheduler    # one suite
 ```
 
-## Test inventory (197 tests, 19 suites, 0 failures)
+## Test inventory (203 tests, 19 suites, 0 failures)
 
 | Suite | Tests | Covers |
 | --- | --- | --- |
@@ -29,7 +29,7 @@ cmake --build build -j && cd build && ctest --output-on-failure
 | `engines` | 7 | Five-engine project validity, note-on/note-off pairing across all five tracks, real `.mid` export parsed back by the independent parser (6 tracks: conductor + 5), identical bytes from the same seed, zero allocations while scheduling the full five-track sequence with no notes left held and no dropped note-offs, project round trip through JSON with identical regenerated notes |
 | `intelligence` | 9 | Strong-beat non-chord tones moved to the nearest chord tone, the checker failing on a melody that disagrees (so the check is real), prepared suspensions left alone, out-of-reach notes reported rather than moved, idempotence on a second pass, a generated project that agrees with its own chords, the layer off leaving the melody byte-identical, strong-beat detection in 4/4 and 6/8, chord lookup across spans |
 | `evolution` | 10 | Mutation changes unlocked notes and keeps them in key, locked notes survive 12 passes of mutation plus removal and addition, the lock can be turned off, per-seed determinism and seed sensitivity, removal and addition moving the note count the right way, the distance metric reading identical patterns as zero and a transposed one as different, a four-section evolve producing a 32-bar timeline whose sections line up, distance from the seed section growing as sections pass, settings validation, and a repeated section staying untouched |
-| `modulation` | 10 | Sine shape at quarter points, bar-synced rate repeating on the bar, square producing only two levels and saw rising within a cycle, sample-and-hold deterministic per seed and holding inside a cycle, step sequences holding and wrapping and smoothing, a macro with a mapped output range, the automation track carrying valid CC values that never repeat and never go backwards, automation only added to a sequence when a CC route exists, eight invalid settings refused, and modulation being a function of the tick rather than of call order |
+| `modulation` | 16 | Sine shape at quarter points, bar-synced rate repeating on the bar, square producing only two levels and saw rising within a cycle, sample-and-hold deterministic per seed and holding inside a cycle, step sequences holding and wrapping and smoothing, a macro with a mapped output range, the automation track carrying valid CC values that never repeat and never go backwards, automation only added to a sequence when a CC route exists, eight invalid settings refused, and modulation being a function of the tick rather than of call order |
 | `milestone` | 5 | The acceptance path: seed → patterns → events → `.mid` → parse back → identical bytes; save/reload/regenerate; seed and key sensitivity |
 
 ## Acceptance criteria from the blueprint (section 5) and where they stand

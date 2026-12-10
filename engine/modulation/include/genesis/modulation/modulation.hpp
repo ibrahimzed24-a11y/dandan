@@ -29,10 +29,12 @@ namespace genesis::modulation {
 
 enum class Wave { Sine = 0, Triangle, Saw, Square, SampleHold, Step };
 std::string wave_name(Wave wave);
+bool parse_wave(std::string_view name, Wave* out);
 
 // A rate is either free-running in hertz or synced to the grid.
 enum class RateUnit { Hertz = 0, Beats, Bars };
 std::string rate_unit_name(RateUnit unit);
+bool parse_rate_unit(std::string_view name, RateUnit* out);
 
 struct Rate {
     double value = 1.0;
@@ -99,6 +101,10 @@ public:
 
     // Source through the route's depth and range, clamped to 0..1.
     double route_value(const Route& route, Tick tick) const;
+
+    // The routed value of a named engine parameter at a tick, or `fallback` when
+    // no parameter route targets it. This is how a generator reads modulation.
+    double parameter(std::string_view name, Tick tick, double fallback = 1.0) const;
 
     // Route value as a MIDI CC number, 0..127.
     int cc_value(const Route& route, Tick tick) const;

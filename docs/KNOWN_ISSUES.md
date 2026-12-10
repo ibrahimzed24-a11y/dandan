@@ -85,15 +85,13 @@ as working elsewhere in the repository.
 
 ## Modulation
 
-29. **Parameter routes are wired but not consumed.** A route can target a named
-    engine parameter instead of a CC, and the router resolves it and is tested,
-    but no generator reads a modulated parameter yet: melody density, arp gate
-    and the rest are still static settings. CC output is the part that works
-    end to end today.
-30. **Modulation is not stored in the project file.** LFOs, step sequences,
-    macros and routes live in memory and are described in the demo's command
-    line, not in `engines.modulation`. A project file therefore does not yet
-    reproduce its automation.
+29. **Only three parameters reach a generator, one bar at a time.** `melody.density`,
+    `bass.density` and `arp.gate` are read by their generators, sampled once per
+    bar, and scale the setting. Everything else is CC output only: there is no
+    modulated filter, no modulated velocity, no per-note parameter sweep, and
+    `evolution.rate` is applied by the evolution demo, not by the project layer,
+    because evolution is not part of `project::generate` yet.
+30. **Modulation is stored in the project file, and only the engine reads it.**
 31. **Modulation is global, not per note.** Routes write one value per tick on a
     grid (four per beat by default), so a per-note sweep, a per-note envelope or
     a per-voice LFO is not possible. There is no pitch bend or aftertouch route,

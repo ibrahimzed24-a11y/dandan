@@ -17,6 +17,31 @@ std::string wave_name(Wave wave) {
     return "sine";
 }
 
+bool parse_wave(std::string_view name, Wave* out) {
+    if (out == nullptr) {
+        return false;
+    }
+    if (name == "sine") *out = Wave::Sine;
+    else if (name == "triangle") *out = Wave::Triangle;
+    else if (name == "saw") *out = Wave::Saw;
+    else if (name == "square") *out = Wave::Square;
+    else if (name == "sample_hold" || name == "sample_and_hold") *out = Wave::SampleHold;
+    else if (name == "step") *out = Wave::Step;
+    else return false;
+    return true;
+}
+
+bool parse_rate_unit(std::string_view name, RateUnit* out) {
+    if (out == nullptr) {
+        return false;
+    }
+    if (name == "hz" || name == "hertz") *out = RateUnit::Hertz;
+    else if (name == "beats" || name == "beat") *out = RateUnit::Beats;
+    else if (name == "bars" || name == "bar") *out = RateUnit::Bars;
+    else return false;
+    return true;
+}
+
 std::string rate_unit_name(RateUnit unit) {
     switch (unit) {
         case RateUnit::Hertz: return "hz";
@@ -212,6 +237,16 @@ double Engine::route_value(const Route& route, Tick tick) const {
     const double scaled = source * route.depth;
     const double mapped = route.minimum + (route.maximum - route.minimum) * scaled;
     return std::clamp(mapped, 0.0, 1.0);
+}
+
+double Engine::parameter(std::string_view name, Tick tick, double fallback) const {
+    double value = fallback;
+    for (const auto& route : settings_.routes) {
+        if (route.destination == Destination::Parameter && route.parameter == name) {
+            value = route_value(route, tick);
+        }
+    }
+    return value;
 }
 
 int Engine::cc_value(const Route& route, Tick tick) const {
