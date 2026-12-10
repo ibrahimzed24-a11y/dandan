@@ -8,6 +8,23 @@ device. Those are clients of this library, per the blueprint's architecture rule
 
 Built and verified on Linux x86_64 with GCC 11.4 and CMake 3.22.
 
+## Direction
+
+The product moved from a MIDI generator to a generative music production and
+sound design workstation. His specification is in `docs/SOUND_DESIGN_SPEC.md`
+(Arabic, as written). It asks for four layers under one studio: a music engine
+(what exists today), a sound engine (wavetable, analog, FM, granular, sampler),
+a DSP and effects engine (filters, envelopes, modulation, effects rack) and
+audio/MIDI output, with a separate instrument-plugin target.
+
+His stated order for the first version: wavetable, analog synth, effects rack and
+MIDI generation first; FM, granular and the advanced sampler after that.
+
+What exists so far is the music engine plus a first voice: a subtractive synth
+(`engine/instrument`) and a one-sample player (`engine/sampler`). Everything
+above them is not built. The studio UI, the standalone application and the VST3,
+AU and CLAP targets need macOS with Xcode and are not started.
+
 ## Status
 
 | Area | State |
