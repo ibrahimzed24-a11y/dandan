@@ -214,6 +214,10 @@ json::Value intelligence_to_json(const intelligence::Settings& settings) {
     out.set("allow_prepared_suspensions", Value::boolean(settings.allow_prepared_suspensions));
     out.set("max_snap_semitones", Value::integer(settings.max_snap_semitones));
     out.set("strong_beats_only", Value::boolean(settings.strong_beats_only));
+    out.set("own_the_register", Value::boolean(settings.own_the_register));
+    out.set("register_low_pitch", Value::integer(settings.register_low_pitch));
+    out.set("register_high_pitch", Value::integer(settings.register_high_pitch));
+    out.set("register_octaves", Value::integer(settings.register_octaves));
     return out;
 }
 
@@ -444,16 +448,10 @@ GenerationResult generate(const Project& project) {
     const std::vector<double> bass_density = per_bar("bass.density", project.bassline.bars);
     const std::vector<double> arp_gate = per_bar("arp.gate", project.arpeggiator.bars);
 
-    Rng melody_rng(project.seed);
-    melody::Settings melody_settings = project.melody;
-    melody_settings.ppq = project.ppq;
-    melody_settings.bars = project.melody.bars;
-    melody_settings.beats_per_bar = project.beats_per_bar;
-    melody_settings.beat_unit = project.beat_unit;
-    result.melody = melody::generate(project.key, melody_settings, melody_rng, &melody_density);
-
-    // The harmony engine draws from the same seed but its own stream position,
-    // so changing the melody settings cannot silently change the chords.
+    // Harmony first: the melody asks the shared context for its register window when
+    // the project says the context owns it, and the context needs the chords. Each
+    // engine draws from its own stream, so the order they are generated in cannot
+    // change either one.
     Rng harmony_rng(project.seed ^ 0x9E3779B97F4A7C15ULL);
     harmony::Settings harmony_settings = project.harmony;
     harmony_settings.ppq = project.ppq;
@@ -461,6 +459,31 @@ GenerationResult generate(const Project& project) {
     harmony_settings.beat_unit = project.beat_unit;
     result.progression = harmony::generate(project.key, harmony_settings, harmony_rng);
     result.harmony = result.progression.pattern;
+
+    Rng melody_rng(project.seed);
+    melody::Settings melody_settings = project.melody;
+    melody_settings.ppq = project.ppq;
+    melody_settings.bars = project.melody.bars;
+    melody_settings.beats_per_bar = project.beats_per_bar;
+    melody_settings.beat_unit = project.beat_unit;
+    if (project.intelligence.enabled && project.intelligence.own_the_register) {
+        intelligence::ContextSettings context_settings;
+        context_settings.ppq = project.ppq;
+        context_settings.beats_per_bar = project.beats_per_bar;
+        context_settings.beat_unit = project.beat_unit;
+        context_settings.phrase_bars = project.melody.phrase_bars;
+        context_settings.low_pitch = project.intelligence.register_low_pitch;
+        context_settings.high_pitch = project.intelligence.register_high_pitch;
+        intelligence::MusicalContext context;
+        if (context.prepare(project.key, result.progression, context_settings, nullptr)) {
+            const intelligence::PartRegister window =
+                context.register_for(melody_settings.low_pitch, melody_settings.high_pitch,
+                                     project.intelligence.register_octaves);
+            melody_settings.low_pitch = window.low_pitch;
+            melody_settings.high_pitch = window.high_pitch;
+        }
+    }
+    result.melody = melody::generate(project.key, melody_settings, melody_rng, &melody_density);
 
     // The Musical Intelligence Layer runs on the melody once the harmony is
     // known, so a strong-beat melody note agrees with the chord under it. It is
@@ -1031,9 +1054,14 @@ bool from_json(std::string_view text, Project& out, std::string* error, std::vec
             read_bool(*intelligence, "allow_prepared_suspensions", s.allow_prepared_suspensions);
             read_int(*intelligence, "max_snap_semitones", s.max_snap_semitones);
             read_bool(*intelligence, "strong_beats_only", s.strong_beats_only);
+            read_bool(*intelligence, "own_the_register", s.own_the_register);
+            read_int(*intelligence, "register_low_pitch", s.register_low_pitch);
+            read_int(*intelligence, "register_high_pitch", s.register_high_pitch);
+            read_int(*intelligence, "register_octaves", s.register_octaves);
             collect_unknown(*intelligence,
                             {"enabled", "allow_prepared_suspensions", "max_snap_semitones",
-                             "strong_beats_only"},
+                             "strong_beats_only", "own_the_register", "register_low_pitch",
+                             "register_high_pitch", "register_octaves"},
                             "engines.intelligence.", warnings);
         }
         if (const Value* modulation = engines->find("modulation");

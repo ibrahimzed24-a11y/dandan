@@ -529,3 +529,12 @@ as working elsewhere in the repository.
     floor collapses instead of inverting). No generator calls it yet: the melody, bass, arp
     and drums still carry their own `low_pitch`/`high_pitch`, so "the context owns the
     register" is not true of any renderer today.
+
+88. **The context owns the melody's register, not the other parts', and the layer can still
+    push a note past it.** With `own_the_register` on, the melody's window is moved by
+    `register_octaves` and clamped inside the piece's register before generation. Harmony,
+    arp, bass and drums still carry their own windows, so "the context owns the register"
+    is true of one part. And the window is applied to generation, not to the layer: on the
+    16-bar piece the settings window was 60..84 and the melody wrote 69..86, because
+    snapping a strong-beat note to a chord tone happens afterwards. The register is a
+    starting constraint, not an enforced limit.

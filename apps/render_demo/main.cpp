@@ -54,6 +54,7 @@ struct Options {
     std::string drum_preset = "perc";
     bool old_instrument = false;
     double context_lift = 0.0;       // how much the shared context's tension lifts bass density
+    int context_register = 0;        // octaves the context moves the melody's window by (0 = off)
 };
 
 void usage() {
@@ -75,6 +76,7 @@ void usage() {
         "  --arp-preset NAME   voice preset for the arp part (default pluck)\n"
         "  --drum-preset NAME  voice preset for the drum part (default perc)\n"
         "  --context-lift X  let the shared context lift bass density by tension (0..1)\n"
+        "  --context-register N  let the context own the melody register, moved N octaves\n"
         "  --old-instrument  play every part with the old synth instead of the voice\n");
 }
 
@@ -200,6 +202,8 @@ int main(int argc, char** argv) {
             options.arp_preset = next("--arp-preset");
         } else if (flag == "--drum-preset") {
             options.drum_preset = next("--drum-preset");
+        } else if (flag == "--context-register") {
+            options.context_register = std::atoi(next("--context-register"));
         } else if (flag == "--context-lift") {
             options.context_lift = std::atof(next("--context-lift"));
         } else if (flag == "--old-instrument") {
@@ -265,8 +269,32 @@ int main(int argc, char** argv) {
     project.bassline.density = 0.7;
     project.bassline.syncopation = 0.2;
     project.intelligence.enabled = options.intelligence;
+    if (options.context_register != 0) {
+        project.intelligence.own_the_register = true;
+        project.intelligence.register_octaves = options.context_register;
+    }
 
     genesis::project::regenerate(project);
+    {
+        // What the melody actually wrote, so the register the context handed out can
+        // be checked against the notes rather than against the setting.
+        int low = 127;
+        int high = 0;
+        int notes = 0;
+        for (const auto& pattern : project.patterns) {
+            if (pattern.name != "Melody") continue;
+            for (const auto& note : pattern.notes) {
+                low = std::min(low, note.pitch);
+                high = std::max(high, note.pitch);
+                ++notes;
+            }
+        }
+        if (notes > 0) {
+            std::printf("melody      : %d notes, pitch %d..%d, settings window %d..%d (context %d..%d)\n",
+                        notes, low, high, project.melody.low_pitch, project.melody.high_pitch,
+                        project.intelligence.register_low_pitch, project.intelligence.register_high_pitch);
+        }
+    }
     auto sequence = genesis::project::build_sequence(project);
 
     std::optional<genesis::groove::Groove> groove_result;

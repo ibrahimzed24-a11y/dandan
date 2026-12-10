@@ -29,6 +29,14 @@ struct Settings {
     int max_snap_semitones = 2;        // never drag a note further than this
     bool strong_beats_only = true;     // false checks every note, which is stricter
 
+    // The context owns the register when this is on: a part's window is moved by
+    // `register_octaves` and clamped inside the piece's register below. Off by
+    // default, so a project written before this existed regenerates to the same notes.
+    bool own_the_register = false;
+    int register_low_pitch = 36;   // the register the piece is written in
+    int register_high_pitch = 84;
+    int register_octaves = 0;      // how far the part's own window is moved first
+
     bool validate(std::string* error) const;
 };
 

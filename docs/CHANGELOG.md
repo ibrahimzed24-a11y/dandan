@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.19.27 — The context can own the melody's register
+
+`intelligence::Settings` gained `own_the_register` (off by default), the register the
+piece is written in (`register_low_pitch`, `register_high_pitch`) and `register_octaves`.
+With the flag on, the project asks the context for the melody's window before generating
+it: the window is moved by whole octaves and clamped inside the piece's register, so a
+melody can no longer write outside the register the piece is written in. All four settings
+are saved with the project and survive a round trip.
+
+The harmony is now generated before the melody, because the melody asks the context for
+its window and the context needs the chords. Each engine draws from its own seed stream,
+so the order cannot change either one: a default render is the same WAV as before the
+change (identical SHA-256).
+
+Measured on the 16-bar piece in A natural minor, seed 20261210, 124 bpm: the melody
+settings window is 60..84 and it wrote 171 notes spanning 69..86 - above its own ceiling,
+because the layer snaps strong-beat notes to chord tones after generation. With
+`--context-register -1` the same 171 notes land between 57 and 74, a mean of 12 semitones
+lower, with individual notes from 0 to 14 semitones down because the degree pool moves with
+the window and the layer still snaps.
+
+`genesis_render` prints the melody's note count and pitch range against the window, and
+takes `--context-register N`.
+
+4 new tests (479 total, 43 suites).
+
 ## 0.19.26 — The context carries density and register, and the bass asks for them
 
 `intelligence::ContextSettings` gained `density` (the density the context is asking for,

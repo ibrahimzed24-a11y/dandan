@@ -4,11 +4,11 @@
 
 ```sh
 cmake --build build -j && cd build && ctest --output-on-failure
-./build/genesis_tests              # all 475 tests
+./build/genesis_tests              # all 479 tests
 ./build/genesis_tests scheduler    # one suite
 ```
 
-## Test inventory (475 tests, 43 suites, 0 failures)
+## Test inventory (479 tests, 43 suites, 0 failures)
 
 | Suite | Tests | Covers |
 | --- | --- | --- |

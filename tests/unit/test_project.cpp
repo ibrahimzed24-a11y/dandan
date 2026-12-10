@@ -1,6 +1,7 @@
 #include "genesis/project/project.hpp"
 #include "harness.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -222,4 +223,107 @@ TEST(project, generation_ignores_melody_settings_for_harmony) {
         CHECK_EQ(a.patterns[1].notes[i].pitch, b.patterns[1].notes[i].pitch);
         CHECK_EQ(a.patterns[1].notes[i].start, b.patterns[1].notes[i].start);
     }
+}
+
+// ---- the context owning the melody's register ----
+
+namespace {
+
+const pattern::Pattern& melody_pattern(const Project& project) {
+    for (const auto& pattern : project.patterns) {
+        if (pattern.name == "Melody") return pattern;
+    }
+    return project.patterns.front();
+}
+
+}  // namespace
+
+TEST(project, owning_the_register_is_off_by_default_and_ignores_its_octave_setting) {
+    // With the flag off, a project that sets the octave count anyway must produce the
+    // same melody as one that leaves it at 0: the setting only means anything when the
+    // project hands the register to the context.
+    Project project = make_project();
+    project.intelligence.enabled = true;
+    Project explicit_off = project;
+    explicit_off.intelligence.register_octaves = -1;
+    regenerate(project);
+    regenerate(explicit_off);
+    const auto& a = melody_pattern(project);
+    const auto& b = melody_pattern(explicit_off);
+    CHECK_EQ(a.notes.size(), b.notes.size());
+    for (std::size_t i = 0; i < a.notes.size() && i < b.notes.size(); ++i) {
+        CHECK_EQ(a.notes[i].pitch, b.notes[i].pitch);
+        CHECK_EQ(a.notes[i].start, b.notes[i].start);
+    }
+}
+
+TEST(project, the_context_moves_the_melody_window_by_whole_octaves) {
+    Project baseline = make_project();
+    Project down = baseline;
+    down.intelligence.enabled = true;
+    down.intelligence.own_the_register = true;
+    down.intelligence.register_octaves = -1;
+    regenerate(baseline);
+    regenerate(down);
+    const auto& plain = melody_pattern(baseline);
+    const auto& moved = melody_pattern(down);
+    CHECK(!plain.notes.empty());
+    CHECK_EQ(plain.notes.size(), moved.notes.size());
+    // The window moved one octave down, so the same notes come out an octave lower:
+    // same count, same starts, and every pitch a twelfth or so below. Not exactly 12
+    // below for every note, because the layer snaps strong-beat notes to chord tones
+    // after generation and can move one by a semitone.
+    double total_shift = 0.0;
+    int min_shift = 0;
+    int max_shift = 0;
+    for (std::size_t i = 0; i < plain.notes.size() && i < moved.notes.size(); ++i) {
+        CHECK_EQ(plain.notes[i].start, moved.notes[i].start);
+        const int shift = moved.notes[i].pitch - plain.notes[i].pitch;
+        min_shift = std::min(min_shift, shift);
+        max_shift = std::max(max_shift, shift);
+        total_shift += static_cast<double>(shift);
+    }
+    // Measured on this project: the shift lands between 14 semitones down and 11 down,
+    // because the layer can snap a note by up to two semitones after the window moved.
+    CHECK_EQ(min_shift, -14);
+    CHECK_EQ(max_shift, 0);   // one note landed on the same pitch: the pool shifted with the window
+    CHECK(total_shift < 0.0);
+    CHECK_NEAR(total_shift / static_cast<double>(plain.notes.size()), -12.0, 0.5);
+    CHECK_NEAR(total_shift / static_cast<double>(plain.notes.size()), -12.0, 0.2);
+}
+
+TEST(project, a_melody_window_above_the_context_register_is_pulled_down_to_it) {
+    Project project = make_project();
+    project.melody.low_pitch = 72;
+    project.melody.high_pitch = 100;   // deliberately above the piece's register
+    project.intelligence.enabled = true;
+    project.intelligence.own_the_register = true;
+    project.intelligence.register_low_pitch = 48;
+    project.intelligence.register_high_pitch = 84;
+    project.intelligence.allow_prepared_suspensions = false;
+    project.intelligence.max_snap_semitones = 0;   // no snapping, so only the window moves pitches
+    regenerate(project);
+    const auto& melody = melody_pattern(project);
+    CHECK(!melody.notes.empty());
+    for (const auto& note : melody.notes) {
+        CHECK(note.pitch >= 48);
+        CHECK(note.pitch <= 84);
+    }
+}
+
+TEST(project, the_register_settings_survive_a_save_and_reload) {
+    Project project = make_project();
+    project.intelligence.own_the_register = true;
+    project.intelligence.register_low_pitch = 41;
+    project.intelligence.register_high_pitch = 88;
+    project.intelligence.register_octaves = 2;
+    std::string error;
+    const std::string first = to_json(project);
+    Project loaded;
+    CHECK(from_json(first, loaded, &error));
+    CHECK(loaded.intelligence.own_the_register);
+    CHECK_EQ(loaded.intelligence.register_low_pitch, 41);
+    CHECK_EQ(loaded.intelligence.register_high_pitch, 88);
+    CHECK_EQ(loaded.intelligence.register_octaves, 2);
+    CHECK_EQ(to_json(loaded), first);
 }

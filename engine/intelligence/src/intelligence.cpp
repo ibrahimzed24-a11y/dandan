@@ -15,6 +15,18 @@ bool Settings::validate(std::string* error) const {
     if (max_snap_semitones < 0 || max_snap_semitones > 12) {
         return fail("intelligence max_snap_semitones must be 0..12");
     }
+    if (register_low_pitch < 0 || register_low_pitch > 127) {
+        return fail("intelligence register_low_pitch must be 0..127");
+    }
+    if (register_high_pitch < 0 || register_high_pitch > 127) {
+        return fail("intelligence register_high_pitch must be 0..127");
+    }
+    if (register_high_pitch < register_low_pitch) {
+        return fail("intelligence register_high_pitch must not be below register_low_pitch");
+    }
+    if (register_octaves < -3 || register_octaves > 3) {
+        return fail("intelligence register_octaves must be -3..3");
+    }
     return true;
 }
 
