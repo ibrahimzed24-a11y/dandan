@@ -299,10 +299,14 @@ as working elsewhere in the repository.
 
 ## Drum machine
 
-51. **No sample playback, no kits.** The drum machine generates and edits a grid
-    and exports MIDI. Nothing plays audio, no sample is imported, trimmed,
-    pitched, reversed or choked, and no kit is saved. Those need the sound engine
-    and a file browser.
+51. **Kits play samples, but nothing loads one from disk yet.** `drums::Kit` maps
+    each instrument to a sample with its own gain, pan, tuning and decay, and
+    `drums::KitPlayer` plays them one-shot from drum notes. What is missing: a kit
+    is built in code, not from files - `sampler::read_wav_mono` exists but no kit
+    loader calls it, so a real drum library cannot be dropped in. No trimming, no
+    reverse, no choke groups, no round-robin between pads, and the kit is not in
+    the project file or used by the renderer, which still plays drums through the
+    noise synth.
 52. **Step probability is applied when generating, not when playing.** A step
     keeps its velocity, offset and ratchet, but the probability lane is decided at
     generation time so a pattern is reproducible as data.

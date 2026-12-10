@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.19.10 — drum kits
+
+Added:
+
+* `drums::Pad` and `drums::Kit`: which sample each pad plays, with its own gain,
+  pan, tuning and decay, plus a kit built from a list of instruments at unity.
+  Validation refuses a pad with no sample, a pad whose numbers are out of range and
+  two pads playing the same instrument.
+* `drums::KitPlayer`: resolves each pad's sample by name, keeps its own copy of the
+  audio, triggers one-shot voices from drum notes (the pad whose instrument's
+  default note matches), and renders with interpolation, equal level, per-pad gain
+  and a per-pad decay. A pad naming a sample the kit does not have is refused with
+  the sample's name rather than playing silence.
+* Tests: 7 new tests (369 total, 32 suites): the two pads measured at their own
+  pitches, tuning at plus and minus an octave, velocity and pad gain scaling the
+  amplitude, a pad ending at the end of its sample, a decay fading the tail, the
+  refusals, and zero allocations across 400 blocks.
+
+Still open: nothing builds a kit from files on disk yet, no choking or round-robin
+between pads, and the renderer still plays drums through the noise synth.
+
 ## 0.19.9 — song arrangement
 
 Added:

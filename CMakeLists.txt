@@ -49,6 +49,7 @@ add_library(genesis_core STATIC
     engine/plugins/src/descriptor.cpp
     engine/profiles/src/profiles.cpp
     engine/drums/src/drums.cpp
+    engine/drums/src/kit.cpp
     engine/groove/src/groove.cpp
     engine/arrangement/src/arrangement.cpp
     engine/dsp/src/biquad.cpp
@@ -129,6 +130,6 @@ target_link_libraries(genesis_make_golden PRIVATE genesis_core)
 
 enable_testing()
 add_test(NAME all COMMAND genesis_tests)
-foreach(suite rng theory pattern json project sequence scheduler writer rt tempo_map generators rhythm arpeggiator bassline engines intelligence evolution modulation instrument sampler midi_input mixer plugins profiles session drums groove dsp arpeggiator_steps arrangement milestone)
+foreach(suite rng theory pattern json project sequence scheduler writer rt tempo_map generators rhythm arpeggiator bassline engines intelligence evolution modulation instrument sampler midi_input mixer plugins profiles session drums groove dsp arpeggiator_steps arrangement kit milestone)
     add_test(NAME ${suite} COMMAND genesis_tests ${suite})
 endforeach()
