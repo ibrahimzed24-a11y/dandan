@@ -492,6 +492,13 @@ GenerationResult generate(const Project& project) {
     bass_settings.beat_unit = project.beat_unit;
     result.bass = bassline::generate(project.key, result.progression, bass_settings, bass_rng, &bass_density);
 
+    Rng drums_rng(project.seed ^ 0x5DEECE66D5C0FFEEULL);
+    drums::Settings drum_settings = project.drums;
+    drum_settings.ppq = project.ppq;
+    drum_settings.beats_per_bar = project.beats_per_bar;
+    drum_settings.beat_unit = project.beat_unit;
+    result.drums = drums::generate(drum_settings, drums_rng);
+
     result.melody.track = 0;
     result.harmony.track = 1;
     result.rhythm.track = 2;
@@ -507,6 +514,9 @@ void regenerate(Project& project) {
     pattern::Pattern rhythm_pattern = generated.rhythm;
     pattern::Pattern arp_pattern = generated.arpeggio;
     pattern::Pattern bass_pattern = generated.bass;
+    pattern::Pattern drum_pattern = generated.drums.to_pattern();
+    drum_pattern.name = "Drums";
+    drum_pattern.track = 5;
     merge_locked(melody_pattern, project.patterns, 0);
     merge_locked(harmony_pattern, project.patterns, 1);
     merge_locked(rhythm_pattern, project.patterns, 2);
@@ -519,6 +529,7 @@ void regenerate(Project& project) {
     project.patterns.push_back(rhythm_pattern);
     project.patterns.push_back(arp_pattern);
     project.patterns.push_back(bass_pattern);
+    project.patterns.push_back(drum_pattern);
 }
 
 midi::MidiSequence build_sequence(const Project& project) {

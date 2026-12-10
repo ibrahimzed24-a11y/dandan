@@ -427,7 +427,7 @@ TEST(modulation, the_project_file_stores_the_modulation_and_reproduces_it) {
 TEST(modulation, a_project_with_a_cc_route_exports_automation_in_its_sequence) {
     project::Project project = modulated_project();
     project::regenerate(project);
-    CHECK_EQ(project::build_sequence(project).tracks.size(), static_cast<std::size_t>(5));
+    CHECK_EQ(project::build_sequence(project).tracks.size(), static_cast<std::size_t>(6));
     modulation::Macro macro;
     macro.name = "energy";
     macro.value = 0.5;
@@ -438,7 +438,7 @@ TEST(modulation, a_project_with_a_cc_route_exports_automation_in_its_sequence) {
     cc.cc = 1;
     project.modulation.routes.push_back(cc);
     const auto sequence = project::build_sequence(project);
-    CHECK_EQ(sequence.tracks.size(), static_cast<std::size_t>(6));
+    CHECK_EQ(sequence.tracks.size(), static_cast<std::size_t>(7));   // six pattern tracks plus automation
     CHECK(!sequence.tracks.back().events.empty());
     for (const auto& event : sequence.tracks.back().events) {
         CHECK(event.type == midi::MidiEventType::ControlChange);

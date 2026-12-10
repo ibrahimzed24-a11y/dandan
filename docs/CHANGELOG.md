@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.17.2 — the drum pattern is part of the project
+
+Changed:
+
+* Project regeneration now generates the drum pattern as a sixth pattern, on the
+  percussion channel, from its own seed stream. Changing the melody settings
+  cannot move it; changing the seed does. `GenerationResult` carries the grid as
+  well as the exported notes.
+* Tests updated where they counted five patterns or five MIDI tracks, and the
+  milestone test now skips channel 10 when it checks key compliance, because a
+  drum key is not a pitch. One new test (312 total).
+
 ## 0.17.1 — the bassline and drum settings are saved
 
 Fixed:

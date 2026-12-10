@@ -85,7 +85,7 @@ TEST(milestone, seed_generates_scale_correct_music_and_a_real_midi_file) {
     regenerate(project);
 
     // 1. The generators produced material.
-    CHECK_EQ(project.patterns.size(), static_cast<std::size_t>(5));
+    CHECK_EQ(project.patterns.size(), static_cast<std::size_t>(6));
     CHECK(project.patterns[0].notes.size() > 8);
     CHECK(project.patterns[1].notes.size() >= 24);
     CHECK_EQ(project.patterns[0].name, std::string("Melody"));
@@ -97,6 +97,11 @@ TEST(milestone, seed_generates_scale_correct_music_and_a_real_midi_file) {
         CHECK(pattern.validate(&error));
         CHECK(error.empty());
         for (const auto& note : pattern.notes) {
+            // The drum pattern is on the percussion channel: its notes are drum
+            // keys, not pitches, so the key does not apply to them.
+            if (note.channel == 10) {
+                continue;
+            }
             CHECK(project.key.contains(note.pitch));
         }
     }
@@ -135,6 +140,9 @@ TEST(milestone, seed_generates_scale_correct_music_and_a_real_midi_file) {
     CHECK_EQ(parsed.time_signature_num, 4);
     CHECK_EQ(parsed.notes.size(), sequence.note_count());
     for (const auto& note : parsed.notes) {
+        if (note.channel == 10) {
+            continue;   // the drum pattern carries drum keys, not pitches
+        }
         CHECK(project.key.contains(note.note));
         CHECK(note.duration > 0);
         CHECK(note.velocity > 0);

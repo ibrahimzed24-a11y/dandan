@@ -385,3 +385,36 @@ TEST(drums, the_settings_survive_a_project_round_trip) {
         }
     }
 }
+
+TEST(drums, a_regenerated_project_carries_its_drum_pattern) {
+    project::Project project;
+    project.seed = 20261210;
+    project.drums.bars = 2;
+    project::regenerate(project);
+    CHECK_EQ(project.patterns.size(), static_cast<std::size_t>(6));
+    const auto& drum_pattern = project.patterns[5];
+    CHECK_EQ(drum_pattern.name, std::string("Drums"));
+    CHECK(!drum_pattern.notes.empty());
+    for (const auto& note : drum_pattern.notes) {
+        CHECK_EQ(note.channel, 10);
+    }
+    // Its own seed stream: changing the melody cannot move the drums.
+    project::Project other = project;
+    other.melody.density = 0.2;
+    project::regenerate(other);
+    CHECK_EQ(other.patterns[5].notes.size(), project.patterns[5].notes.size());
+    for (std::size_t i = 0; i < project.patterns[5].notes.size(); ++i) {
+        CHECK_EQ(other.patterns[5].notes[i].start, project.patterns[5].notes[i].start);
+        CHECK_EQ(other.patterns[5].notes[i].pitch, project.patterns[5].notes[i].pitch);
+    }
+    // A different seed does move them.
+    project::Project seeded = project;
+    seeded.seed = project.seed + 1;
+    project::regenerate(seeded);
+    bool differs = seeded.patterns[5].notes.size() != project.patterns[5].notes.size();
+    for (std::size_t i = 0; !differs && i < project.patterns[5].notes.size(); ++i) {
+        differs = seeded.patterns[5].notes[i].start != project.patterns[5].notes[i].start ||
+                  seeded.patterns[5].notes[i].pitch != project.patterns[5].notes[i].pitch;
+    }
+    CHECK(differs);
+}

@@ -135,7 +135,7 @@ TEST(intelligence, a_generated_project_with_the_layer_on_agrees_with_its_chords)
                                project.intelligence, &error));
     CHECK(generated.intelligence.notes_checked > 0);
     CHECK(generated.intelligence.chord_tone_notes > 0);
-    CHECK_EQ(project.patterns.size(), static_cast<std::size_t>(5));
+    CHECK_EQ(project.patterns.size(), static_cast<std::size_t>(6));
 }
 
 TEST(intelligence, the_layer_off_leaves_the_melody_exactly_as_generated) {

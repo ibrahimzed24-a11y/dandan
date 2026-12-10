@@ -452,7 +452,7 @@ TEST(bassline, invalid_settings_are_rejected) {
 
 TEST(engines, a_project_generates_five_valid_patterns) {
     const auto project = five_engine_project();
-    CHECK_EQ(project.patterns.size(), static_cast<std::size_t>(5));
+    CHECK_EQ(project.patterns.size(), static_cast<std::size_t>(6));
     for (const auto& pattern : project.patterns) {
         std::string error;
         CHECK(pattern.validate(&error));
@@ -468,12 +468,12 @@ TEST(engines, a_project_generates_five_valid_patterns) {
     CHECK_EQ(project.patterns[4].track, static_cast<TrackId>(4));
 }
 
-TEST(engines, the_sequence_pairs_every_note_on_and_off_across_all_five_tracks) {
+TEST(engines, the_sequence_pairs_every_note_on_and_off_across_all_six_tracks) {
     const auto project = five_engine_project();
     const auto sequence = project::build_sequence(project);
     std::string error;
     CHECK(sequence.validate(&error));
-    CHECK_EQ(sequence.tracks.size(), static_cast<std::size_t>(5));
+    CHECK_EQ(sequence.tracks.size(), static_cast<std::size_t>(6));
     std::size_t notes = 0;
     for (const auto& pattern : project.patterns) {
         notes += pattern.notes.size();
@@ -481,7 +481,7 @@ TEST(engines, the_sequence_pairs_every_note_on_and_off_across_all_five_tracks) {
     CHECK_EQ(sequence.note_count(), notes);
 }
 
-TEST(engines, the_five_engine_sequence_exports_a_real_midi_file_that_reloads) {
+TEST(engines, the_six_engine_sequence_exports_a_real_midi_file_that_reloads) {
     const auto project = five_engine_project();
     const auto sequence = project::build_sequence(project);
     const auto bytes = midi::write_smf(sequence, midi::SmfWriteOptions{});
@@ -490,7 +490,7 @@ TEST(engines, the_five_engine_sequence_exports_a_real_midi_file_that_reloads) {
     CHECK(parsed.ok());
     // Format 1: a conductor track carrying tempo and meter, then one track per
     // pattern.
-    CHECK_EQ(parsed.track_count, 6);
+    CHECK_EQ(parsed.track_count, 7);   // conductor track plus six pattern tracks
     CHECK_EQ(parsed.notes.size(), sequence.note_count());
     CHECK_EQ(parsed.division, project.ppq);
     std::vector<int> tracks_with_notes;
@@ -500,10 +500,10 @@ TEST(engines, the_five_engine_sequence_exports_a_real_midi_file_that_reloads) {
             tracks_with_notes.push_back(note.track);
         }
     }
-    CHECK_EQ(tracks_with_notes.size(), static_cast<std::size_t>(5));
+    CHECK_EQ(tracks_with_notes.size(), static_cast<std::size_t>(6));
 }
 
-TEST(engines, the_same_seed_produces_identical_bytes_for_all_five_engines) {
+TEST(engines, the_same_seed_produces_identical_bytes_for_every_engine) {
     const auto first = project::build_sequence(five_engine_project());
     const auto second = project::build_sequence(five_engine_project());
     CHECK_EQ(midi::write_smf(first, midi::SmfWriteOptions{}), midi::write_smf(second, midi::SmfWriteOptions{}));
@@ -550,7 +550,7 @@ TEST(engines, a_saved_five_engine_project_reloads_to_the_same_notes) {
     CHECK_EQ(reloaded.arpeggiator.order, project.arpeggiator.order);
     CHECK_EQ(reloaded.bassline.octave, project.bassline.octave);
     project::regenerate(reloaded);
-    CHECK_EQ(reloaded.patterns.size(), static_cast<std::size_t>(5));
+    CHECK_EQ(reloaded.patterns.size(), static_cast<std::size_t>(6));
     for (std::size_t p = 0; p < project.patterns.size() && p < reloaded.patterns.size(); ++p) {
         CHECK_EQ(reloaded.patterns[p].notes.size(), project.patterns[p].notes.size());
         for (std::size_t n = 0; n < project.patterns[p].notes.size() && n < reloaded.patterns[p].notes.size(); ++n) {

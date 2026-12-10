@@ -67,6 +67,9 @@ struct GenerationResult {
     pattern::Pattern rhythm;
     pattern::Pattern arpeggio;
     pattern::Pattern bass;
+    // The drum machine's grid, exported to notes so it travels with the project
+    // and through the MIDI writer like every other part.
+    drums::Pattern drums;
     intelligence::Report intelligence;
     // Chord spans with their degrees, voicings and positions. The harmony
     // editor needs these, and the demo prints the progression from them rather

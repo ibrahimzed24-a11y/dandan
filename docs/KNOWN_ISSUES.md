@@ -342,10 +342,10 @@ as working elsewhere in the repository.
 
 ## Project persistence
 
-67. **The drum settings are saved; the drum pattern is not.** A project now
-    carries the drum machine's settings, but not a generated drum pattern, and
-    project regeneration does not generate drums yet. Reopening a project restores
-    the settings that would produce the pattern, not the pattern itself.
+67. **The drum pattern is a sixth project pattern.** Regeneration produces it and
+    the project stores it, but nothing edits it yet: there is no drum grid in any
+    interface, and the pattern is regenerated from settings rather than kept as an
+    edited grid.
 68. **The groove generator is not wired into the project.** A groove is built by
     calling `groove::generate` directly. There is no project-level groove, no
     routing of a groove into the built-in instrument, and nothing in the project
