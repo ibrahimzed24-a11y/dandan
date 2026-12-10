@@ -3,6 +3,8 @@
 // Builds the five-engine project, splits it into a tonal part and a percussion
 // part, renders both with the built-in instrument, mixes them and writes a WAV.
 // No external renderer is involved: the sound comes from engine/instrument.
+#include "export.hpp"
+
 #include "genesis/bassline/bassline.hpp"
 #include "genesis/dsp/dynamics.hpp"
 #include "genesis/mixer/processor.hpp"
@@ -14,10 +16,12 @@
 #include "genesis/theory/pitch.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -176,6 +180,7 @@ int main(int argc, char** argv) {
     genesis::project::regenerate(project);
     auto sequence = genesis::project::build_sequence(project);
 
+    std::optional<genesis::groove::Groove> groove_result;
     if (options.groove) {
         genesis::groove::Request request;
         request.key = project.key;
@@ -207,7 +212,8 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "groove request invalid: %s\n", error.c_str());
             return 1;
         }
-        const auto groove = genesis::groove::generate(request);
+        groove_result = genesis::groove::generate(request);
+        const auto& groove = *groove_result;
         genesis::midi::MidiSequence built;
         built.ppq = request.ppq;
         built.bpm = request.bpm;
@@ -268,8 +274,7 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    // The noise kit is far quieter than the sustained tonal part, so the two
-    // parts are matched by level before the mix. The factor is measured, not
+    // The parts are matched by level before the mix. The factor is measured, not
     // guessed, and printed.
     const double tonal_rms = rms_of(tonal_render);
     const double drum_rms = rms_of(drum_render);
@@ -280,33 +285,104 @@ int main(int argc, char** argv) {
         drum_scaled.right[i] = static_cast<float>(static_cast<double>(drum_scaled.right[i]) * drum_match);
     }
 
-    genesis::instrument::RenderResult mix;
-    mix.sample_rate = tonal.sample_rate;
-    mix.frames = std::min(tonal_render.frames, drum_render.frames);
-    mix.left.assign(mix.frames, 0.0f);
-    mix.right.assign(mix.frames, 0.0f);
-    for (std::size_t i = 0; i < mix.frames; ++i) {
-        mix.left[i] = tonal_render.left[i] + drum_scaled.left[i];
-        mix.right[i] = tonal_render.right[i] + drum_scaled.right[i];
-        mix.peak = std::max(mix.peak, std::fabs(static_cast<double>(mix.left[i])));
+    // One render per track, so every mixer channel is a real part and every meter
+    // is that part's meter rather than the meter of a sum.
+    struct Part {
+        std::string name;
+        bool percussion = false;
+        std::vector<double> left;
+        std::vector<double> right;
+    };
+    std::vector<Part> parts;
+    for (const auto& track : sequence.tracks) {
+        genesis::midi::MidiSequence single;
+        single.ppq = sequence.ppq;
+        single.bpm = sequence.bpm;
+        single.beats_per_bar = sequence.beats_per_bar;
+        single.beat_unit = sequence.beat_unit;
+        single.tracks.push_back(track);
+        bool percussion = false;
+        for (const auto& event : track.events) {
+            if (event.channel == 10) {
+                percussion = true;
+            }
+        }
+        const auto rendered = genesis::instrument::render_sequence(single, percussion ? drums : tonal, 1.0);
+        if (!rendered.all_finite) {
+            std::fprintf(stderr, "part '%s' produced non-finite samples\n", track.name.c_str());
+            return 1;
+        }
+        Part part;
+        part.name = track.name.empty() ? std::string("part") : track.name;
+        part.percussion = percussion;
+        part.left.assign(rendered.left.begin(), rendered.left.end());
+        part.right.assign(rendered.right.begin(), rendered.right.end());
+        parts.push_back(std::move(part));
     }
-    // The master chain, not a soft clip bolted on in the app: the two stems are two
-    // mixer channels, the master carries a limiter, and the master fader sets the
-    // level. What the file sounds like is what the mixer does, and the level report
-    // below is the mixer's own meter reading the output.
-    genesis::mixer::Mixer master_mix;
-    genesis::mixer::Channel tonal_channel;
-    tonal_channel.name = "tonal";
-    genesis::mixer::Channel drum_channel;
-    drum_channel.name = "drums";
-    const int tonal_index = master_mix.add_channel(tonal_channel);
-    const int drum_index = master_mix.add_channel(drum_channel);
-    if (tonal_index < 0 || drum_index < 0) {
-        std::fprintf(stderr, "mixer refused the render channels\n");
+    if (parts.empty()) {
+        std::fprintf(stderr, "nothing to render\n");
         return 1;
     }
-    // The level match measured above rides on the drum channel's fader.
-    master_mix.mutable_channel(drum_index)->volume_db = 20.0 * std::log10(drum_match);
+    std::size_t total_frames = 0;
+    for (const auto& part : parts) {
+        total_frames = std::max(total_frames, part.left.size());
+    }
+
+    // The board the render runs through: one channel per part, the tonal parts into
+    // a music bus, a compressor on the drums, a limiter on the master, and one
+    // automation lane reading the arp fader across the transport.
+    genesis::mixer::Mixer master_mix;
+    std::vector<int> part_channels;
+    int drum_channel = -1;
+    int arp_channel = -1;
+    for (const auto& part : parts) {
+        genesis::mixer::Channel channel;
+        channel.name = part.name;
+        const int index = master_mix.add_channel(channel);
+        if (index < 0) {
+            std::fprintf(stderr, "mixer refused the render channels\n");
+            return 1;
+        }
+        part_channels.push_back(index);
+        if (part.percussion) {
+            drum_channel = index;
+        }
+        if (part.name == "Arp") {
+            arp_channel = index;
+        }
+    }
+    genesis::mixer::Channel music_bus;
+    music_bus.name = "music bus";
+    music_bus.kind = genesis::mixer::ChannelKind::Bus;
+    const int bus_index = master_mix.add_channel(music_bus);
+    if (bus_index < 0) {
+        std::fprintf(stderr, "mixer refused the music bus\n");
+        return 1;
+    }
+    genesis::dsp::CompressorSettings compressor_settings;
+    compressor_settings.threshold_db = -18.0;
+    compressor_settings.ratio = 3.0;
+    compressor_settings.attack_ms = 8.0;
+    compressor_settings.release_ms = 140.0;
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        genesis::mixer::Channel& channel = *master_mix.mutable_channel(part_channels[i]);
+        if (parts[i].percussion) {
+            // The level match measured above rides on the drum channel's fader.
+            channel.volume_db = 20.0 * std::log10(drum_match);
+            genesis::dsp::Compressor compressor;
+            if (!compressor.configure(compressor_settings, tonal.sample_rate, &error)) {
+                std::fprintf(stderr, "%s\n", error.c_str());
+                return 1;
+            }
+            genesis::mixer::Insert insert;
+            insert.plugin = "compressor";
+            insert.effect = genesis::dsp::Effect{compressor};
+            channel.inserts.push_back(insert);
+        } else {
+            channel.output = bus_index;
+            channel.volume_db = -6.0;   // two parts summed into the bus
+        }
+    }
     genesis::dsp::LimiterSettings limiter_settings;
     limiter_settings.ceiling_db = -1.0;
     genesis::dsp::Limiter master_limiter;
@@ -319,30 +395,112 @@ int main(int argc, char** argv) {
     master_insert.effect = genesis::dsp::Effect{master_limiter};
     master_mix.master_inserts().push_back(master_insert);
 
-    std::vector<double> tonal_left(tonal_render.left.begin(), tonal_render.left.end());
-    std::vector<double> tonal_right(tonal_render.right.begin(), tonal_render.right.end());
-    std::vector<double> drum_left(drum_render.left.begin(), drum_render.left.end());
-    std::vector<double> drum_right(drum_render.right.begin(), drum_render.right.end());
-    const std::vector<genesis::mixer::Source> master_sources{
-        genesis::mixer::Source{tonal_left.data(), tonal_right.data(), mix.frames},
-        genesis::mixer::Source{drum_left.data(), drum_right.data(), mix.frames}};
+    std::vector<genesis::mixer::Source> master_sources(parts.size());
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        master_sources[i] = genesis::mixer::Source{parts[i].left.data(), parts[i].right.data(),
+                                                  parts[i].left.size()};
+    }
+
+    // The arp lane: a real Read lane, applied as the transport moves, so the fader
+    // in the file is the fader the render used.
+    const int ppq = sequence.ppq > 0 ? sequence.ppq : 480;
+    const double ticks_per_frame = static_cast<double>(ppq) * sequence.bpm / (60.0 * tonal.sample_rate);
+    genesis::mixer::AutomationLane arp_lane;
+    arp_lane.target = genesis::mixer::AutomationTarget::Volume;
+    arp_lane.channel = arp_channel;
+    arp_lane.mode = genesis::mixer::AutomationMode::Read;
+    const genesis::Tick bar_ticks = static_cast<genesis::Tick>(ppq) * 4;
+    arp_lane.points = {{0, -6.0}, {bar_ticks * 2, -12.0}, {bar_ticks * 4, -6.0}, {bar_ticks * 8, -6.0}};
+
+    // Per-channel and master meters, aggregated over the blocks because the
+    // processor's meters reset every block.
+    struct MeterAccumulator {
+        double peak = 0.0;
+        double sum_squares = 0.0;
+        double correlation_sum = 0.0;
+        std::size_t clips = 0;
+        std::size_t frames = 0;
+
+        void add(const genesis::dsp::Meter& meter) {
+            const std::size_t frames_here = meter.frames();
+            if (frames_here == 0) {
+                return;
+            }
+            peak = std::max(peak, std::pow(10.0, meter.peak_db() / 20.0));
+            const double rms = std::pow(10.0, meter.rms_db() / 20.0);
+            sum_squares += rms * rms * static_cast<double>(frames_here);
+            correlation_sum += meter.correlation() * static_cast<double>(frames_here);
+            clips += meter.clip_count();
+            frames += frames_here;
+        }
+        genesis::app::MeterReading reading() const {
+            genesis::app::MeterReading out;
+            out.peak_db = 20.0 * std::log10(std::max(peak, 1e-9));
+            out.rms_db = frames > 0 ? 20.0 * std::log10(std::max(std::sqrt(sum_squares / static_cast<double>(frames)), 1e-9)) : -120.0;
+            out.clips = clips;
+            out.correlation = frames > 0 ? correlation_sum / static_cast<double>(frames) : 0.0;
+            return out;
+        }
+    };
+
     std::vector<double> master_left;
     std::vector<double> master_right;
-    double master_peak_db = -120.0;
-    double master_rms_db = -120.0;
-    double master_correlation = 0.0;
-    std::size_t master_clips = 0;
+    std::vector<genesis::app::MeterReading> channel_readings;
+    genesis::app::MeterReading master_reading;
+    const double arp_base_db = arp_channel >= 0 ? master_mix.channel(arp_channel).volume_db : 0.0;
+
     auto run_master = [&]() -> bool {
+        // A fresh processor and a fresh automation engine per pass, so the second
+        // pass does not inherit the first one's filter and compressor state.
         genesis::mixer::MixerProcessor processor;
         if (!processor.prepare(master_mix, tonal.sample_rate, &error)) {
             std::fprintf(stderr, "%s\n", error.c_str());
             return false;
         }
-        processor.process(master_mix, master_sources, master_left, master_right);
-        master_peak_db = processor.master_meter().peak_db();
-        master_rms_db = processor.master_meter().rms_db();
-        master_correlation = processor.master_meter().correlation();
-        master_clips = processor.master_meter().clip_count();
+        genesis::mixer::AutomationEngine automation;
+        if (arp_channel >= 0) {
+            master_mix.mutable_channel(arp_channel)->volume_db = arp_base_db;
+            if (automation.add_lane(arp_lane) < 0) {
+                std::fprintf(stderr, "the arp automation lane was refused\n");
+                return false;
+            }
+        }
+        master_left.assign(total_frames, 0.0);
+        master_right.assign(total_frames, 0.0);
+        std::vector<MeterAccumulator> channel_acc(parts.size() + 1);
+        MeterAccumulator master_acc;
+        std::vector<double> block_left;
+        std::vector<double> block_right;
+        const std::size_t block = 512;
+        for (std::size_t start = 0; start < total_frames; start += block) {
+            const std::size_t frames_here = std::min(block, total_frames - start);
+            std::vector<genesis::mixer::Source> sources(parts.size());
+            for (std::size_t i = 0; i < parts.size(); ++i) {
+                const std::size_t offset = std::min(start, parts[i].left.size());
+                const std::size_t available = parts[i].left.size() - offset;
+                sources[i] = genesis::mixer::Source{parts[i].left.data() + offset, parts[i].right.data() + offset,
+                                                   std::min(frames_here, available)};
+            }
+            if (arp_channel >= 0) {
+                const auto tick = static_cast<genesis::Tick>(static_cast<double>(start) * ticks_per_frame);
+                automation.advance(tick, master_mix, true);
+            }
+            processor.process(master_mix, sources, block_left, block_right);
+            for (std::size_t i = 0; i < frames_here; ++i) {
+                master_left[start + i] = block_left[i];
+                master_right[start + i] = block_right[i];
+            }
+            for (std::size_t i = 0; i < parts.size(); ++i) {
+                channel_acc[i].add(processor.channel_meter(static_cast<int>(i)));
+            }
+            channel_acc[parts.size()].add(processor.channel_meter(bus_index));
+            master_acc.add(processor.master_meter());
+        }
+        channel_readings.clear();
+        for (const auto& accumulator : channel_acc) {
+            channel_readings.push_back(accumulator.reading());
+        }
+        master_reading = master_acc.reading();
         return true;
     };
     // Two passes: the first measures what the chain passes with the fader at unity,
@@ -350,16 +508,25 @@ int main(int argc, char** argv) {
     if (!run_master()) {
         return 1;
     }
-    const double measured_peak = std::pow(10.0, master_peak_db / 20.0);
+    // The fader is set so the chain sees a peak about 6 dB over full scale and the
+    // limiter, not the fader, is what holds the ceiling. That is what makes a peaky
+    // drum part usable: the transients are caught and the body of the music comes up
+    // with them.
+    const double measured_peak = std::pow(10.0, master_reading.peak_db / 20.0);
     const double master_fader_db =
-        measured_peak > 0.0 ? std::clamp(20.0 * std::log10(0.89 / measured_peak), -24.0, 6.0) : 0.0;
+        measured_peak > 0.0 ? std::clamp(20.0 * std::log10(2.0 / measured_peak), -24.0, 18.0) : 0.0;
     master_mix.master_volume_db() = master_fader_db;
     if (!run_master()) {
         return 1;
     }
+    genesis::instrument::RenderResult mix;
+    mix.sample_rate = tonal.sample_rate;
+    mix.frames = total_frames;
+    mix.left.assign(total_frames, 0.0f);
+    mix.right.assign(total_frames, 0.0f);
     double sum_squares = 0.0;
     mix.peak = 0.0;
-    for (std::size_t i = 0; i < mix.frames; ++i) {
+    for (std::size_t i = 0; i < total_frames; ++i) {
         mix.left[i] = static_cast<float>(master_left[i]);
         mix.right[i] = static_cast<float>(master_right[i]);
         mix.peak = std::max(mix.peak, std::fabs(static_cast<double>(mix.left[i])));
@@ -425,15 +592,90 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    // One WAV per mixer channel, at the level the channel actually rendered, so a
+    // waveform drawn from a part is that part and not a normalised copy of it.
+    std::vector<std::string> part_paths;
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        genesis::instrument::RenderResult part_render;
+        part_render.sample_rate = tonal.sample_rate;
+        part_render.frames = parts[i].left.size();
+        part_render.left.assign(parts[i].left.begin(), parts[i].left.end());
+        part_render.right.assign(parts[i].right.begin(), parts[i].right.end());
+        for (std::size_t f = 0; f < part_render.frames; ++f) {
+            part_render.peak = std::max(part_render.peak, std::fabs(static_cast<double>(part_render.left[f])));
+        }
+        std::string name = parts[i].name;
+        for (char& c : name) {
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (c == ' ') {
+                c = '-';
+            }
+        }
+        const std::string path = options.out_dir + stem_prefix + "-part-" + name + ".wav";
+        if (!genesis::instrument::write_wav(path, part_render, &error)) {
+            std::fprintf(stderr, "%s\n", error.c_str());
+            return 1;
+        }
+        part_paths.push_back(path);
+    }
+
+    // The visualization bundle: the same render's model, session, effect settings
+    // and meters, written next to the WAV so a separate tool can draw it.
+    genesis::app::VizBundle bundle;
+    bundle.out_dir = options.out_dir;
+    bundle.file_prefix = options.groove ? "genesis-groove" : "genesis-instrument";
+    bundle.bpm = project.bpm;
+    bundle.bars = options.bars;
+    bundle.ppq = sequence.ppq;
+    bundle.key_name = project.key.name();
+    bundle.scale_name = options.scale;
+    bundle.bass_type = options.bass_type;
+    bundle.seed = options.seed;
+    bundle.sample_rate = mix.sample_rate;
+    bundle.frames = mix.frames;
+    bundle.groove = groove_result.has_value() ? &*groove_result : nullptr;
+    bundle.sequence = &sequence;
+    bundle.mixer = &master_mix;
+    bundle.channel_names.clear();
+    for (int i = 0; i < master_mix.channel_count(); ++i) {
+        bundle.channel_names.push_back(master_mix.channel(i).name);
+    }
+    bundle.channel_meters = channel_readings;
+    if (arp_channel >= 0) {
+        bundle.lanes.push_back(arp_lane);
+    }
+    bundle.master = master_reading;
+    bundle.master_fader_db = master_fader_db;
+    bundle.tonal = tonal;
+    bundle.drums = drums;
+    bundle.limiter = limiter_settings;
+    bundle.compressor = compressor_settings;
+    bundle.has_compressor = drum_channel >= 0;
+    if (!genesis::app::write_viz_bundle(bundle, &error)) {
+        std::fprintf(stderr, "visualization bundle: %s\n", error.c_str());
+        return 1;
+    }
+    for (const auto& path : bundle.written) {
+        std::printf("  bundle      : %s\n", path.c_str());
+    }
+
     std::printf("GENESIS instrument render (audio made by the engine, no external renderer)\n");
     std::printf("  seed        : %llu\n", static_cast<unsigned long long>(options.seed));
     std::printf("  key         : %s, %.1f bpm, %d bars\n", project.key.name().c_str(), project.bpm, options.bars);
     std::printf("  instrument  : saw + ADSR + state-variable low-pass, noise kit on channel 10\n");
     std::printf("  parts       : tonal %.3f rms, drums %.3f rms matched %.2fx on the drum fader\n",
                 tonal_rms, drum_rms, drum_match);
-    std::printf("  master      : fader %+.1f dB, limiter ceiling -1.0 dB, peak %.1f dBFS, rms %.1f dBFS,\n"
-                "                clipped samples %zu, stereo correlation %.3f (all from the mixer's master meter)\n",
-                master_fader_db, master_peak_db, master_rms_db, master_clips, master_correlation);
+    std::printf("  master      : fader %+.1f dB, limiter ceiling %.1f dB, peak %.1f dBFS, rms %.1f dBFS,\n"
+                "                clipped samples %zu, stereo correlation %.3f (from the mixer's meters,\n"
+                "                aggregated over the blocks)\n",
+                master_fader_db, limiter_settings.ceiling_db, master_reading.peak_db, master_reading.rms_db,
+                master_reading.clips, master_reading.correlation);
+    std::printf("  channels    : ");
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        std::printf("%s %.1f/%.1f dB ", parts[i].name.c_str(), channel_readings[i].peak_db,
+                    channel_readings[i].rms_db);
+    }
+    std::printf("| bus %.1f/%.1f dB\n", channel_readings.back().peak_db, channel_readings.back().rms_db);
     std::printf("  notes       : %llu on, %llu off, peak voices %d\n",
                 static_cast<unsigned long long>(mix.note_ons), static_cast<unsigned long long>(mix.note_offs),
                 mix.peak_voices);
@@ -445,5 +687,10 @@ int main(int argc, char** argv) {
                 measured > 0.0 ? (measured - 440.0) / 440.0 * 100.0 : 0.0);
     std::printf("  wav         : %s\n", wav_path.c_str());
     std::printf("  stems       : %s, %s\n", tonal_path.c_str(), drum_path.c_str());
+    std::printf("  part wavs   : ");
+    for (const auto& path : part_paths) {
+        std::printf("%s ", path.c_str());
+    }
+    std::printf("\n");
     return 0;
 }

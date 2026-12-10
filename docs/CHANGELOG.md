@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.19.6 — the master fader before the chain, and a visualization bundle
+
+Changed:
+
+* The master fader now comes first, then the master chain, then the meter. With the
+  fader after the chain, a limiter could not hold its ceiling: the render came out
+  at +6 dBFS with 1002 clipped samples until the order was fixed. The mixer tests
+  are unchanged and still pass.
+
+Added:
+
+* `genesis_render` renders every track as its own mixer channel and mixes through
+  a board: Drums, Bass and Arp channels, Bass and Arp into a music bus, a
+  compressor on the drums, a limiter on the master, and one Read automation lane
+  moving the arp fader across the transport. A WAV per channel is written at the
+  level that channel rendered at.
+* `apps/render_demo/export.cpp`: a visualization bundle written next to the WAV,
+  all of it from the model the render used rather than re-typed by hand -
+  `<prefix>-patterns.json` (drums grid with velocity, probability, ratchet, accent
+  and ghost per step; bass and arp notes; the progression with scale degrees),
+  `<prefix>-mixer.json` (the session with per-channel and master peak, RMS, clip
+  count and correlation measured on the render), `<prefix>-effects.json` (limiter,
+  compressor and both synth voices with ADSR and filter), and `<prefix>.mid`.
+
 ## 0.19.5 — the mixer is saved in the project
 
 Added:

@@ -303,8 +303,17 @@ void MixerProcessor::process(const Mixer& mixer, const std::vector<Source>& sour
         }
     }
 
-    // The master chain runs on the summed output, then the master fader, then the
-    // meter: the meter reads what leaves the mixer, not what went into it.
+    // The master fader comes first, then the master chain, then the meter. The
+    // order matters: a limiter in the master chain has to be the last thing the
+    // signal meets, or the fader after it pushes the peak back over the ceiling.
+    // The meter reads what leaves the mixer, not what went into it.
+    const double master_gain = db_to_linear(mixer.master_volume_db());
+    if (master_gain != 1.0) {
+        for (std::size_t i = 0; i < frames; ++i) {
+            master_left[i] *= master_gain;
+            master_right[i] *= master_gain;
+        }
+    }
     if (!mixer.master_monitor_bypass()) {
         for (auto& prepared : master_inserts_) {
             if (prepared.bypassed) {
@@ -328,14 +337,6 @@ void MixerProcessor::process(const Mixer& mixer, const std::vector<Source>& sour
             }
         }
     }
-    const double master_gain = db_to_linear(mixer.master_volume_db());
-    if (master_gain != 1.0) {
-        for (std::size_t i = 0; i < frames; ++i) {
-            master_left[i] *= master_gain;
-            master_right[i] *= master_gain;
-        }
-    }
-
     master_meter_.process(master_left, master_right);
 }
 

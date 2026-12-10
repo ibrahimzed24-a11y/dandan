@@ -100,7 +100,7 @@ target_link_libraries(genesis_demo PRIVATE genesis_core)
 add_executable(genesis_evolution apps/evolution_demo/main.cpp)
 target_link_libraries(genesis_evolution PRIVATE genesis_core)
 
-add_executable(genesis_render apps/render_demo/main.cpp)
+add_executable(genesis_render apps/render_demo/main.cpp apps/render_demo/export.cpp)
 target_link_libraries(genesis_render PRIVATE genesis_core)
 
 # Test sources are globbed so a new test file is picked up without editing this

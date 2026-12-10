@@ -371,8 +371,10 @@ as working elsewhere in the repository.
     blended in parallel. Automation lanes in Read, Write, Touch and Latch drive
     volume, pan, send level and the master fader across the transport. The master
     chain runs the same insert type on the summed output with a monitor bypass for
-    A/B, and the master fader is applied to the output before the meter, so the
-    meter reads what leaves the mixer. The session saves all of it (item 43 names
+    A/B. The master fader comes first, then the chain, then the meter, which is the
+    order a limiter needs: with the fader after the chain, raising the fader pushed
+    the peak back over the ceiling, which is exactly what happened when the render
+    was first wired through it. The session saves all of it (item 43 names
     what it does not save). Still missing: group buses as their own strip type (a
     bus is a return today), and latency compensation for inserts that delay.
 70. **A block allocates when its length changes.** The processor reuses its
