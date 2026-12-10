@@ -7,6 +7,7 @@
 
 #include "genesis/bassline/bassline.hpp"
 #include "genesis/dsp/dynamics.hpp"
+#include "genesis/mixer/level_match.hpp"
 #include "genesis/mixer/processor.hpp"
 #include "genesis/drums/drums.hpp"
 #include "genesis/drums/kit.hpp"
@@ -72,6 +73,12 @@ void usage() {
         "  --arp-preset NAME   voice preset for the arp part (default pluck)\n"
         "  --drum-preset NAME  voice preset for the drum part (default perc)\n"
         "  --old-instrument  play every part with the old synth instead of the voice\n");
+}
+
+double peak_of(const genesis::instrument::RenderResult& render) {
+    double peak = 0.0;
+    for (const float sample : render.left) peak = std::max(peak, std::fabs(static_cast<double>(sample)));
+    return peak;
 }
 
 double rms_of(const genesis::instrument::RenderResult& render) {
@@ -477,8 +484,14 @@ int main(int argc, char** argv) {
     // The parts are matched by level before the mix. The factor is measured, not
     // guessed, and printed.
     const double tonal_rms = rms_of(tonal_render);
+    const double tonal_peak = peak_of(tonal_render);
     const double drum_rms = rms_of(drum_render);
-    double drum_match = drum_rms > 0.0 ? std::clamp(0.55 * tonal_rms / drum_rms, 0.05, 8.0) : 1.0;
+    // How loud the drum part should be: the smaller of the RMS rule and the peak rule.
+    // A percussive part has far more peak per RMS than the noise synth this was tuned
+    // on, and matching it by RMS alone lets its transients eat the master's headroom.
+    const genesis::mixer::PartLevelMatch drum_level =
+        genesis::mixer::match_part_level(tonal_rms, tonal_peak, drum_rms, peak_of(drum_render));
+    double drum_match = drum_level.factor;
     genesis::instrument::RenderResult drum_scaled = drum_render;
     for (std::size_t i = 0; i < drum_scaled.frames; ++i) {
         drum_scaled.left[i] = static_cast<float>(static_cast<double>(drum_scaled.left[i]) * drum_match);
@@ -589,11 +602,13 @@ int main(int argc, char** argv) {
             continue;
         }
         double sum = 0.0;
+        double peak = 0.0;
         for (const double value : part.left) {
             sum += value * value;
+            peak = std::max(peak, std::fabs(value));
         }
         const double part_rms = part.left.empty() ? 0.0 : std::sqrt(sum / static_cast<double>(part.left.size()));
-        drum_match = part_rms > 0.0 ? std::clamp(0.55 * tonal_rms / part_rms, 0.05, 8.0) : 1.0;
+        drum_match = genesis::mixer::match_part_level(tonal_rms, tonal_peak, part_rms, peak).factor;
         break;
     }
 
@@ -1079,8 +1094,10 @@ int main(int argc, char** argv) {
         std::printf("  instrument  : the voice pool, preset %s, %s table, %d voices\n", chosen_preset.name.c_str(),
                     voice_settings.table.c_str(), voice_settings.max_voices);
     }
-    std::printf("  parts       : tonal %.3f rms, drums %.3f rms matched %.2fx on the drum fader\n",
-                tonal_rms, drum_rms, drum_match);
+    std::printf("  parts       : tonal %.3f rms / %.3f peak, drums %.3f rms / %.3f peak, matched %.2fx on the\n"
+                "                drum fader (rms rule %.2fx, peak rule %.2fx, the smaller wins)\n",
+                tonal_rms, tonal_peak, drum_rms, peak_of(drum_render), drum_match, drum_level.rms_factor,
+                drum_level.peak_factor);
     std::printf("  master      : fader %+.1f dB, limiter ceiling %.1f dB, peak %.1f dBFS, rms %.1f dBFS,\n"
                 "                clipped samples %zu, stereo correlation %.3f (from the mixer's meters,\n"
                 "                aggregated over the blocks)\n",

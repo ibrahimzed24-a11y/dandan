@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.19.24 — A part's level is matched by RMS and by peak
+
+Added `mixer::match_part_level`: a part is matched against the tonal half of the mix by
+whichever of two rules asks for the smaller factor - its RMS at 0.55 of the tonal RMS,
+or its peak at 1.5 times the tonal peak. The RMS rule is the one the mix was tuned on;
+the peak rule is there because a percussive part has far more peak per RMS, and matching
+one by RMS alone lets its transients take the master's headroom.
+
+`genesis_render` uses it for the drum part's fader, and prints both factors and the
+tonal and drum peak so the number on the fader can be checked against the rule.
+
+On the 8-bar groove: the RMS rule asked for 0.76x and the peak rule for 0.42x, so the
+fader is 0.42x. The master now measures -18.33 dBFS RMS against -18.59 with the old
+noise-synth drums, at the same -1.0 dBFS peak, no clipped samples, and the drum stem
+peaks at -3.81 dBFS instead of driving the limiter. Before this change the same groove
+came out 2.3 dB quieter than the old-drum render. The ratios themselves are taste and
+are written up as KNOWN_ISSUES 84.
+
+6 new tests (461 total, 42 suites).
+
 ## 0.19.23 — The drums play the new voice too
 
 Added the seventh preset, `perc`: noise and a square through a filter that shuts in

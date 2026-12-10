@@ -484,11 +484,17 @@ as working elsewhere in the repository.
     carries its wavetable by name, so an imported table would reopen on the wrong
     one (73).
 
-84. **The drum part's level is matched to the tonal part by RMS, and a hit is not an
-    RMS.** The renderer sets the drum part's level so its RMS is 0.55 of the tonal
-    part's, which is the rule that was tuned on the old noise synth. A percussive voice
-    has a much higher peak-to-RMS ratio, so on the same 8-bar groove the master now
-    comes out at -20.9 dBFS RMS against -18.6 dBFS with the old drums, with the same
-    -1.0 dBFS peak and no clipped samples: the limiter is holding transients that the
-    RMS rule let through. A peak-aware level rule, or a per-part loudness target, is
-    the fix and is not built.
+84. **The drum part's level rule is a taste, and nothing has judged the balance by ear.**
+    A part is matched against the tonal half of the mix by the smaller of two rules: its
+    RMS at 0.55 of the tonal RMS, or its peak at 1.5 times the tonal peak
+    (`mixer::match_part_level`). The peak rule exists because a hit has far more peak per
+    RMS than the noise synth the mix was tuned on, and matching a percussive part by RMS
+    alone let its transients eat the master's headroom: the groove came out 2.3 dB
+    quieter than with the old drums. With both rules the same groove now measures -18.33
+    dBFS RMS against the old-drum render's -18.59, at the same -1.0 dBFS peak and with no
+    clipped samples. What is not true: the two ratios are numbers chosen to bring the mix
+    back to the loudness the earlier renders had, not numbers anyone has checked by ear,
+    and the peak rule leaves the percussive drum part well below the tonal part in RMS
+    (-28.7 against -13.8 dBFS in the stems). Whether that balance is right is an open
+    listening question, and the rule is the only part of the renderer's level setting that
+    a test covers.
