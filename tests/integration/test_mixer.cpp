@@ -1,5 +1,6 @@
 // The mixer model and its routing graph. No audio: these are the rules the audio
 // engine will depend on, checked on the graph itself.
+#include "genesis/mixer/automation.hpp"
 #include "genesis/mixer/mixer.hpp"
 #include "genesis/mixer/processor.hpp"
 #include "harness.hpp"
@@ -551,4 +552,157 @@ TEST(mixer, a_parallel_insert_sums_with_the_dry_signal_instead_of_replacing_it) 
     CHECK(parallel_level > series_level + 10.0);
     const double dry_level = 10.0 * std::log10(0.125 * 0.5);
     CHECK(parallel_level > dry_level - 6.0);
+}
+
+namespace {
+
+Mixer one_channel_mixer() {
+    Mixer mixer;
+    Channel channel;
+    channel.name = "automated";
+    Send send;
+    send.destination = 0;
+    send.level = 0.5;
+    channel.sends.push_back(send);
+    mixer.add_channel(channel);
+    return mixer;
+}
+
+AutomationLane volume_lane(AutomationMode mode) {
+    AutomationLane lane;
+    lane.target = AutomationTarget::Volume;
+    lane.channel = 0;
+    lane.mode = mode;
+    lane.points = {{0, -20.0}, {3840, 0.0}};
+    return lane;
+}
+
+}  // namespace
+
+TEST(mixer, a_read_lane_drives_its_parameter_along_the_transport) {
+    Mixer mixer = one_channel_mixer();
+    AutomationEngine automation;
+    CHECK_EQ(automation.add_lane(volume_lane(AutomationMode::Read)), 0);
+
+    CHECK(automation.advance(0, mixer, true) > 0);
+    CHECK_NEAR(mixer.channel(0).volume_db, -20.0, 1e-9);
+    CHECK(automation.advance(1920, mixer, true) > 0);
+    CHECK_NEAR(mixer.channel(0).volume_db, -10.0, 0.01);   // half way between the points
+    CHECK(automation.advance(3840, mixer, true) > 0);
+    CHECK_NEAR(mixer.channel(0).volume_db, 0.0, 1e-9);
+    // Past the last point the lane holds its value instead of snapping back.
+    CHECK(automation.advance(9000, mixer, true) > 0);
+    CHECK_NEAR(mixer.channel(0).volume_db, 0.0, 1e-9);
+
+    // A lane with no points leaves the parameter alone.
+    AutomationEngine empty;
+    AutomationLane blank;
+    blank.target = AutomationTarget::Pan;
+    blank.channel = 0;
+    CHECK_EQ(empty.add_lane(blank), 0);
+    mixer.mutable_channel(0)->pan = 0.25;
+    CHECK_EQ(empty.advance(480, mixer, true), 0);
+    CHECK_NEAR(mixer.channel(0).pan, 0.25, 1e-12);
+}
+
+TEST(mixer, write_records_the_current_value_and_touch_only_while_held) {
+    Mixer mixer = one_channel_mixer();
+    AutomationEngine automation;
+    CHECK_EQ(automation.add_lane(volume_lane(AutomationMode::Write)), 0);
+    mixer.mutable_channel(0)->volume_db = -6.0;
+    CHECK(automation.advance(960, mixer, true) > 0);
+    CHECK(automation.advance(1920, mixer, true) > 0);
+    // Two points recorded at the transport positions, with the value that was on
+    // the fader, and the original lane's points are still there behind them.
+    const AutomationLane& lane = automation.lane(0);
+    bool found_960 = false;
+    bool found_1920 = false;
+    for (const auto& point : lane.points) {
+        if (point.tick == 960) {
+            found_960 = point.value == -6.0;
+        }
+        if (point.tick == 1920) {
+            found_1920 = point.value == -6.0;
+        }
+    }
+    CHECK(found_960);
+    CHECK(found_1920);
+
+    // Touch: nothing is recorded while the control is not held, and the lane reads
+    // back over the parameter instead.
+    Mixer touch_mixer = one_channel_mixer();
+    AutomationEngine touch;
+    CHECK_EQ(touch.add_lane(volume_lane(AutomationMode::Touch)), 0);
+    touch_mixer.mutable_channel(0)->volume_db = 3.0;
+    touch.advance(1920, touch_mixer, true);
+    CHECK_NEAR(touch_mixer.channel(0).volume_db, -10.0, 0.01);   // read, not the 3 dB on the fader
+    touch.lane(0).touching = true;
+    touch_mixer.mutable_channel(0)->volume_db = 3.0;
+    touch.advance(2000, touch_mixer, true);
+    bool recorded = false;
+    for (const auto& point : touch.lane(0).points) {
+        if (point.tick == 2000 && point.value == 3.0) {
+            recorded = true;
+        }
+    }
+    CHECK(recorded);
+}
+
+TEST(mixer, latch_keeps_writing_after_release_until_the_transport_stops) {
+    Mixer mixer = one_channel_mixer();
+    AutomationEngine automation;
+    CHECK_EQ(automation.add_lane(volume_lane(AutomationMode::Latch)), 0);
+    mixer.mutable_channel(0)->volume_db = -3.0;
+    automation.lane(0).touching = true;
+    automation.advance(1000, mixer, true);
+    automation.lane(0).touching = false;
+    // Still writing after the release, which is the difference from Touch.
+    mixer.mutable_channel(0)->volume_db = -9.0;
+    automation.advance(2000, mixer, true);
+    bool written_after_release = false;
+    for (const auto& point : automation.lane(0).points) {
+        if (point.tick == 2000 && point.value == -9.0) {
+            written_after_release = true;
+        }
+    }
+    CHECK(written_after_release);
+
+    // Stopping the transport ends the latch, so the lane reads again.
+    automation.advance(2500, mixer, false);
+    mixer.mutable_channel(0)->volume_db = -9.0;
+    automation.advance(3000, mixer, true);
+    CHECK(mixer.channel(0).volume_db > -9.0);   // the lane's own shape, not the fader
+}
+
+TEST(mixer, automation_targets_cover_sends_and_the_master_and_bad_lanes_are_refused) {
+    Mixer mixer = one_channel_mixer();
+    AutomationEngine automation;
+    AutomationLane send_lane;
+    send_lane.target = AutomationTarget::SendLevel;
+    send_lane.channel = 0;
+    send_lane.send = 0;
+    send_lane.points = {{0, 0.0}, {960, 1.0}};
+    CHECK_EQ(automation.add_lane(send_lane), 0);
+    automation.advance(480, mixer, true);
+    CHECK_NEAR(mixer.channel(0).sends[0].level, 0.5, 0.01);
+
+    AutomationLane master;
+    master.target = AutomationTarget::MasterVolume;
+    master.points = {{0, -6.0}};
+    CHECK_EQ(automation.add_lane(master), 1);
+    automation.advance(480, mixer, true);
+    CHECK_NEAR(mixer.master_volume_db(), -6.0, 1e-9);
+
+    AutomationLane bad;
+    bad.target = AutomationTarget::Volume;
+    bad.channel = -1;
+    std::string error;
+    CHECK(!bad.validate(&error));
+    CHECK_EQ(automation.add_lane(bad), -1);
+    AutomationLane bad_send;
+    bad_send.target = AutomationTarget::SendLevel;
+    bad_send.channel = 0;
+    CHECK(!bad_send.validate(&error));
+    CHECK(automation_target_name(AutomationTarget::SendLevel) == "send_level");
+    CHECK(automation_mode_name(AutomationMode::Latch) == "latch");
 }

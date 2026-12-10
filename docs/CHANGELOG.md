@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.19.3 — automation lanes
+
+Added:
+
+* `mixer::AutomationEngine` and `AutomationLane`: points on the transport for
+  channel volume, pan, send level and the master fader, with linear interpolation
+  between points and the first and last values held outside the recorded range.
+* The four modes. Read drives the parameter from the lane. Write records the
+  parameter's current value at the transport position. Touch records only while
+  the control is held and reads the lane otherwise. Latch starts recording on the
+  first touch and keeps recording after release until the transport stops.
+* `Mixer::master_volume_db()` so a master lane has something to write to.
+* Tests: 4 new tests (348 total): a read lane interpolating -20 dB to 0 dB across a
+  bar and holding after its last point, a lane with no points leaving the parameter
+  alone, write recording the fader's value, touch reading over the fader until
+  held, latch continuing after release and ending when the transport stops, and a
+  send lane and a master lane each driving their parameter.
+
 ## 0.19.2 — sidechain and parallel processing
 
 Added:

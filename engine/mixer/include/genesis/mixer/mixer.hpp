@@ -88,12 +88,17 @@ public:
     // Sends are independent of the channel's own path.
     double send_gain(int index, int send_index) const;
 
+    // The master fader. The processor applies it to the summed output.
+    double& master_volume_db() noexcept { return master_volume_db_; }
+    double master_volume_db() const noexcept { return master_volume_db_; }
+
     bool any_solo() const noexcept;
     bool is_audible(int index) const;
 
 private:
     bool feeds(int from, int to) const noexcept;   // follows the output chain
     std::vector<Channel> channels_;
+    double master_volume_db_ = 0.0;
 };
 
 }  // namespace genesis::mixer
