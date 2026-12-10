@@ -43,6 +43,7 @@ public:
     const dsp::Meter& master_meter() const noexcept { return master_meter_; }
     int prepared_channels() const noexcept { return static_cast<int>(inserts_.size()); }
     std::size_t chain_size(int channel) const;
+    std::size_t master_chain_size() const noexcept { return master_inserts_.size(); }
 
 private:
     void run_inserts(int index, const std::vector<Source>& sources, std::size_t frames);
@@ -57,6 +58,7 @@ private:
         int sidechain = -1;
     };
     std::vector<std::vector<PreparedInsert>> inserts_;
+    std::vector<PreparedInsert> master_inserts_;
     std::vector<dsp::Meter> channel_meters_;
     std::vector<double> scratch_left_;
     std::vector<double> scratch_right_;

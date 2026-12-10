@@ -3,6 +3,7 @@
 #include "genesis/mixer/automation.hpp"
 #include "genesis/mixer/mixer.hpp"
 #include "genesis/mixer/processor.hpp"
+#include "alloc_probe.hpp"
 #include "harness.hpp"
 
 #include <string>
@@ -705,4 +706,194 @@ TEST(mixer, automation_targets_cover_sends_and_the_master_and_bad_lanes_are_refu
     CHECK(!bad_send.validate(&error));
     CHECK(automation_target_name(AutomationTarget::SendLevel) == "send_level");
     CHECK(automation_mode_name(AutomationMode::Latch) == "latch");
+}
+
+TEST(mixer, the_master_chain_runs_on_the_summed_output_and_bypass_is_an_ab_switch) {
+    Mixer mixer;
+    Channel channel;
+    channel.name = "lead";
+    CHECK(mixer.add_channel(channel) >= 0);
+    // A 4 kHz high-pass on the master, with a 200 Hz tone going in.
+    dsp::Biquad filter;
+    dsp::BiquadSettings eq;
+    eq.kind = dsp::FilterKind::HighPass;
+    eq.frequency_hz = 4000.0;
+    eq.q = 0.707;
+    std::string error;
+    CHECK(filter.configure(eq, 48000.0, &error));
+    Insert insert;
+    insert.plugin = "master_hp";
+    insert.effect = dsp::Effect{filter};
+    mixer.master_inserts().push_back(insert);
+
+    MixerProcessor processor;
+    CHECK(processor.prepare(mixer, 48000.0, &error));
+    CHECK_EQ(processor.master_chain_size(), static_cast<std::size_t>(1));
+    const std::size_t frames = 4800;
+    const auto tone = sine_buffer(0.5, 200.0, 48000.0, frames);
+    const std::vector<Source> sources{Source{tone.data(), tone.data(), frames}};
+
+    std::vector<double> left;
+    std::vector<double> right;
+    processor.process(mixer, sources, left, right);
+    const double filtered = processor.master_meter().rms_db();
+    const double filtered_rms = rms(left, 1000);
+
+    // The A/B switch skips the chain without losing it: the tone comes back.
+    mixer.master_monitor_bypass() = true;
+    CHECK(processor.prepare(mixer, 48000.0, &error));
+    processor.process(mixer, sources, left, right);
+    const double open = processor.master_meter().rms_db();
+    CHECK(filtered < open - 30.0);
+    CHECK(filtered_rms < rms(left, 1000) * 0.05);
+
+    // And the chain is still there when the switch goes back.
+    mixer.master_monitor_bypass() = false;
+    CHECK(processor.prepare(mixer, 48000.0, &error));
+    processor.process(mixer, sources, left, right);
+    CHECK_NEAR(processor.master_meter().rms_db(), filtered, 0.01);
+}
+
+TEST(mixer, the_master_fader_applies_to_the_output_and_the_meter_reads_it) {
+    Mixer mixer;
+    Channel channel;
+    channel.name = "lead";
+    CHECK(mixer.add_channel(channel) >= 0);
+    MixerProcessor processor;
+    std::string error;
+    CHECK(processor.prepare(mixer, 48000.0, &error));
+    const std::size_t frames = 4800;
+    const auto tone = sine_buffer(0.5, 200.0, 48000.0, frames);
+    const std::vector<Source> sources{Source{tone.data(), tone.data(), frames}};
+
+    std::vector<double> left;
+    std::vector<double> right;
+    processor.process(mixer, sources, left, right);
+    const double unity_rms = rms(left, 1000);
+    const double unity_meter = processor.master_meter().rms_db();
+    CHECK(unity_rms > 0.0);
+
+    // -6 dB on the master is half the amplitude, and the meter must agree with the
+    // buffer rather than reading the level that went into the chain.
+    mixer.master_volume_db() = -6.0;
+    CHECK(processor.prepare(mixer, 48000.0, &error));
+    processor.process(mixer, sources, left, right);
+    CHECK_NEAR(rms(left, 1000), unity_rms * 0.5011872, 1e-3);
+    CHECK_NEAR(processor.master_meter().rms_db(), unity_meter - 6.0, 0.02);
+
+    // A master automation lane drives the same fader the processor reads.
+    AutomationEngine automation;
+    AutomationLane lane;
+    lane.target = AutomationTarget::MasterVolume;
+    lane.points = {{0, 0.0}, {960, -12.0}};
+    CHECK_EQ(automation.add_lane(lane), 0);
+    automation.advance(480, mixer, true);
+    CHECK(processor.prepare(mixer, 48000.0, &error));
+    processor.process(mixer, sources, left, right);
+    CHECK_NEAR(processor.master_meter().rms_db(), unity_meter - 6.0, 0.05);
+}
+
+TEST(mixer, master_metering_reports_peak_rms_clipping_and_correlation_of_what_left) {
+    Mixer mixer;
+    Channel a;
+    a.name = "a";
+    Channel b;
+    b.name = "b";
+    CHECK(mixer.add_channel(a) >= 0);
+    CHECK(mixer.add_channel(b) >= 0);
+    // Two centred channels at 0.9 sum past full scale, so the meter has to see
+    // clipping in the output rather than in either channel.
+    MixerProcessor processor;
+    std::string error;
+    CHECK(processor.prepare(mixer, 48000.0, &error));
+    const std::size_t frames = 4800;
+    const auto tone = sine_buffer(0.9, 200.0, 48000.0, frames);
+    std::vector<Source> sources(2);
+    sources[0] = Source{tone.data(), tone.data(), frames};
+    sources[1] = Source{tone.data(), tone.data(), frames};
+
+    std::vector<double> left;
+    std::vector<double> right;
+    processor.process(mixer, sources, left, right);
+    const dsp::Meter& meter = processor.master_meter();
+    CHECK_EQ(meter.frames(), frames);
+    CHECK(meter.peak_db() > -0.5);
+    CHECK(meter.clip_count() > 0);
+    CHECK_NEAR(meter.correlation(), 1.0, 1e-3);
+    CHECK_NEAR(meter.rms_db(), 20.0 * std::log10(rms(left)), 0.01);   // the whole block, as the meter saw it
+
+    // Pulling the master down clears the clipping, and the peak follows.
+    mixer.master_volume_db() = -12.0;
+    CHECK(processor.prepare(mixer, 48000.0, &error));
+    processor.process(mixer, sources, left, right);
+    CHECK_EQ(processor.master_meter().clip_count(), static_cast<std::size_t>(0));
+    CHECK(processor.master_meter().peak_db() < -1.0);
+
+    // One channel hard left and one hard right with opposite polarity reads as
+    // negative correlation. (Two centred channels cannot: equal-power pan puts the
+    // same mono signal on both sides, so flipping one source flips both sides.)
+    mixer.mutable_channel(0)->pan = -1.0;
+    mixer.mutable_channel(1)->pan = 1.0;
+    const auto flipped = sine_buffer(-0.25, 200.0, 48000.0, frames);
+    sources[1] = Source{flipped.data(), flipped.data(), frames};
+    sources[0] = Source{tone.data(), tone.data(), frames};
+    CHECK(processor.prepare(mixer, 48000.0, &error));
+    processor.process(mixer, sources, left, right);
+    CHECK(rms(right, 1000) > 0.0);                    // the right side really carries audio
+    CHECK(processor.master_meter().correlation() < -0.9);
+}
+
+TEST(mixer, the_mixer_process_loop_allocates_nothing_with_a_master_chain) {
+    Mixer mixer;
+    Channel lead;
+    lead.name = "lead";
+    Channel pad;
+    pad.name = "pad";
+    CHECK(mixer.add_channel(lead) >= 0);
+    CHECK(mixer.add_channel(pad) >= 0);
+    mixer.mutable_channel(0)->sends.push_back(Send{0, 0.5, true});
+    // A compressor on the channel and a limiter on the master, so both chains and
+    // the master fader are inside the measured loop.
+    std::string error;
+    dsp::CompressorSettings compressor;
+    compressor.threshold_db = -18.0;
+    compressor.ratio = 4.0;
+    dsp::Compressor channel_compressor;
+    CHECK(channel_compressor.configure(compressor, 48000.0, &error));
+    Insert channel_insert;
+    channel_insert.plugin = "comp";
+    channel_insert.effect = dsp::Effect{channel_compressor};
+    mixer.mutable_channel(0)->inserts.push_back(channel_insert);
+    dsp::Limiter limiter;
+    dsp::LimiterSettings limiter_settings;
+    limiter_settings.ceiling_db = -1.0;
+    CHECK(limiter.configure(limiter_settings, 48000.0, &error));
+    Insert master_insert;
+    master_insert.plugin = "limiter";
+    master_insert.effect = dsp::Effect{limiter};
+    mixer.master_inserts().push_back(master_insert);
+    mixer.master_volume_db() = -3.0;
+
+    MixerProcessor processor;
+    CHECK(processor.prepare(mixer, 48000.0, &error));
+    const std::size_t frames = 256;
+    const auto tone = sine_buffer(0.6, 220.0, 48000.0, frames);
+    const std::vector<Source> sources{Source{tone.data(), tone.data(), frames},
+                                      Source{tone.data(), tone.data(), frames}};
+    std::vector<double> left;
+    std::vector<double> right;
+    // The first block of a given length sizes the block buffers; a host holds the
+    // block size, so steady state is what has to be allocation free.
+    processor.process(mixer, sources, left, right);
+    long long allocations = 0;
+    {
+        genesis_test::AllocationProbe probe;
+        for (int block = 0; block < 400; ++block) {
+            processor.process(mixer, sources, left, right);
+        }
+        allocations = probe.count();
+    }
+    CHECK_EQ(allocations, 0);
+    CHECK_EQ(left.size(), frames);
+    CHECK_EQ(processor.master_meter().frames(), frames);
 }

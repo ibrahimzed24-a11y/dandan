@@ -353,16 +353,25 @@ as working elsewhere in the repository.
 
 ## Mixer processing
 
-69. **Inserts, sends and return buses run; the rest does not.** A channel's insert
-    chain, its fader, pan, mute and solo, its pre and post-fader sends and the
-    inserts and fader of the return bus it feeds are all applied. Still missing:
-    sidechain inputs, parallel paths, group buses as their own strips (a bus is a
-    return today), automation, and the master chain.
+69. **The channel strip, the sends, the sidechain, the parallel path, the
+    automation lanes and the master chain all run.** A channel's insert chain, its
+    fader, pan, mute and solo, its pre and post-fader sends and the inserts and
+    fader of the return bus it feeds are applied. An insert can take its detector
+    from another channel instead of its own audio (a sidechain), and can be
+    blended in parallel. Automation lanes in Read, Write, Touch and Latch drive
+    volume, pan, send level and the master fader across the transport. The master
+    chain runs the same insert type on the summed output with a monitor bypass for
+    A/B, and the master fader is applied to the output before the meter, so the
+    meter reads what leaves the mixer. Still missing: group buses as their own
+    strip type (a bus is a return today), and saving any of this in the project
+    file, which is item 74.
 70. **A block allocates when its length changes.** The processor reuses its
     scratch and bus buffers, but it resizes them when a block arrives at a new
-    length. A fixed-size block reuses them untouched; a device that changes buffer
-    size would allocate on the change, which has to be fixed before any real-time
-    claim.
+    length. A fixed-size block reuses them untouched - measured: a compressor on a
+    channel, a limiter on the master and the master fader running 400 blocks of 256
+    frames make zero allocations after the first block - but a device that changes
+    buffer size would allocate on the change, which has to be fixed before any
+    real-time claim.
 71. **A hosted plugin insert is skipped, with a reason.** There is no plugin host
     here. `MixerProcessor::prepare` reports the plugin id it could not run instead
     of pretending the slot did something.

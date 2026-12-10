@@ -4,6 +4,8 @@
 // part, renders both with the built-in instrument, mixes them and writes a WAV.
 // No external renderer is involved: the sound comes from engine/instrument.
 #include "genesis/bassline/bassline.hpp"
+#include "genesis/dsp/dynamics.hpp"
+#include "genesis/mixer/processor.hpp"
 #include "genesis/drums/drums.hpp"
 #include "genesis/groove/groove.hpp"
 #include "genesis/instrument/synth.hpp"
@@ -288,26 +290,78 @@ int main(int argc, char** argv) {
         mix.right[i] = tonal_render.right[i] + drum_scaled.right[i];
         mix.peak = std::max(mix.peak, std::fabs(static_cast<double>(mix.left[i])));
     }
-    // Bring the mix up to a usable level with a soft clip instead of a plain
-    // peak normalise: the drums are peaky, so normalising to peak alone leaves
-    // the music 27 dB down. tanh is monotonic and bounded, so the file cannot clip.
-    const double drive = mix.peak > 0.0 ? 2.4 / mix.peak : 1.0;
-    double clipped_peak = 0.0;
-    double sum_squares = 0.0;
-    for (std::size_t i = 0; i < mix.frames; ++i) {
-        const double l = std::tanh(static_cast<double>(mix.left[i]) * drive);
-        const double r = std::tanh(static_cast<double>(mix.right[i]) * drive);
-        mix.left[i] = static_cast<float>(l);
-        mix.right[i] = static_cast<float>(r);
-        clipped_peak = std::max(clipped_peak, std::fabs(l));
-        sum_squares += l * l;
+    // The master chain, not a soft clip bolted on in the app: the two stems are two
+    // mixer channels, the master carries a limiter, and the master fader sets the
+    // level. What the file sounds like is what the mixer does, and the level report
+    // below is the mixer's own meter reading the output.
+    genesis::mixer::Mixer master_mix;
+    genesis::mixer::Channel tonal_channel;
+    tonal_channel.name = "tonal";
+    genesis::mixer::Channel drum_channel;
+    drum_channel.name = "drums";
+    const int tonal_index = master_mix.add_channel(tonal_channel);
+    const int drum_index = master_mix.add_channel(drum_channel);
+    if (tonal_index < 0 || drum_index < 0) {
+        std::fprintf(stderr, "mixer refused the render channels\n");
+        return 1;
     }
-    const double scale = clipped_peak > 0.0 ? 0.89 / clipped_peak : 1.0;
+    // The level match measured above rides on the drum channel's fader.
+    master_mix.mutable_channel(drum_index)->volume_db = 20.0 * std::log10(drum_match);
+    genesis::dsp::LimiterSettings limiter_settings;
+    limiter_settings.ceiling_db = -1.0;
+    genesis::dsp::Limiter master_limiter;
+    if (!master_limiter.configure(limiter_settings, tonal.sample_rate, &error)) {
+        std::fprintf(stderr, "%s\n", error.c_str());
+        return 1;
+    }
+    genesis::mixer::Insert master_insert;
+    master_insert.plugin = "master_limiter";
+    master_insert.effect = genesis::dsp::Effect{master_limiter};
+    master_mix.master_inserts().push_back(master_insert);
+
+    std::vector<double> tonal_left(tonal_render.left.begin(), tonal_render.left.end());
+    std::vector<double> tonal_right(tonal_render.right.begin(), tonal_render.right.end());
+    std::vector<double> drum_left(drum_render.left.begin(), drum_render.left.end());
+    std::vector<double> drum_right(drum_render.right.begin(), drum_render.right.end());
+    const std::vector<genesis::mixer::Source> master_sources{
+        genesis::mixer::Source{tonal_left.data(), tonal_right.data(), mix.frames},
+        genesis::mixer::Source{drum_left.data(), drum_right.data(), mix.frames}};
+    std::vector<double> master_left;
+    std::vector<double> master_right;
+    double master_peak_db = -120.0;
+    double master_rms_db = -120.0;
+    double master_correlation = 0.0;
+    std::size_t master_clips = 0;
+    auto run_master = [&]() -> bool {
+        genesis::mixer::MixerProcessor processor;
+        if (!processor.prepare(master_mix, tonal.sample_rate, &error)) {
+            std::fprintf(stderr, "%s\n", error.c_str());
+            return false;
+        }
+        processor.process(master_mix, master_sources, master_left, master_right);
+        master_peak_db = processor.master_meter().peak_db();
+        master_rms_db = processor.master_meter().rms_db();
+        master_correlation = processor.master_meter().correlation();
+        master_clips = processor.master_meter().clip_count();
+        return true;
+    };
+    // Two passes: the first measures what the chain passes with the fader at unity,
+    // the second sets the fader from that measurement. Nothing is guessed.
+    if (!run_master()) {
+        return 1;
+    }
+    const double measured_peak = std::pow(10.0, master_peak_db / 20.0);
+    const double master_fader_db =
+        measured_peak > 0.0 ? std::clamp(20.0 * std::log10(0.89 / measured_peak), -24.0, 6.0) : 0.0;
+    master_mix.master_volume_db() = master_fader_db;
+    if (!run_master()) {
+        return 1;
+    }
+    double sum_squares = 0.0;
     mix.peak = 0.0;
-    sum_squares = 0.0;
     for (std::size_t i = 0; i < mix.frames; ++i) {
-        mix.left[i] = static_cast<float>(static_cast<double>(mix.left[i]) * scale);
-        mix.right[i] = static_cast<float>(static_cast<double>(mix.right[i]) * scale);
+        mix.left[i] = static_cast<float>(master_left[i]);
+        mix.right[i] = static_cast<float>(master_right[i]);
         mix.peak = std::max(mix.peak, std::fabs(static_cast<double>(mix.left[i])));
         sum_squares += static_cast<double>(mix.left[i]) * static_cast<double>(mix.left[i]);
     }
@@ -375,8 +429,11 @@ int main(int argc, char** argv) {
     std::printf("  seed        : %llu\n", static_cast<unsigned long long>(options.seed));
     std::printf("  key         : %s, %.1f bpm, %d bars\n", project.key.name().c_str(), project.bpm, options.bars);
     std::printf("  instrument  : saw + ADSR + state-variable low-pass, noise kit on channel 10\n");
-    std::printf("  parts       : tonal %.3f rms, drums %.3f rms matched %.2fx (soft clip at the end, drive %.2fx)\n",
-                tonal_rms, drum_rms, drum_match, drive);
+    std::printf("  parts       : tonal %.3f rms, drums %.3f rms matched %.2fx on the drum fader\n",
+                tonal_rms, drum_rms, drum_match);
+    std::printf("  master      : fader %+.1f dB, limiter ceiling -1.0 dB, peak %.1f dBFS, rms %.1f dBFS,\n"
+                "                clipped samples %zu, stereo correlation %.3f (all from the mixer's master meter)\n",
+                master_fader_db, master_peak_db, master_rms_db, master_clips, master_correlation);
     std::printf("  notes       : %llu on, %llu off, peak voices %d\n",
                 static_cast<unsigned long long>(mix.note_ons), static_cast<unsigned long long>(mix.note_offs),
                 mix.peak_voices);

@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.19.4 — master chain and metering
+
+Added:
+
+* `Mixer::master_inserts()`: the same insert type as a channel, applied to the
+  summed output. `Mixer::master_monitor_bypass()` skips the chain without losing
+  it, which is the A/B switch a mastering chain needs.
+* The processor runs the master chain, then the master fader, then the meter, so
+  the master meter reads what leaves the mixer rather than what went into it.
+  `MixerProcessor::master_chain_size()` reports the prepared master chain.
+* `genesis_render` now mixes its stems through the master chain instead of a
+  `tanh` soft clip written in the app: the two stems are two mixer channels, the
+  drum level match rides on that channel's fader, the master carries a limiter at
+  -1.0 dB, and the master fader is set from a first measured pass. The printed
+  level report is the mixer's master meter, and the two passes are why the file
+  lands at the ceiling instead of at a guessed drive.
+* Tests: 4 new tests (352 total): the master chain filtering the summed output and
+  the monitor bypass restoring it with the chain intact, the master fader halving
+  the output with the meter 6 dB down and a master automation lane driving the
+  same fader, the master meter reporting peak, RMS, clip count and negative
+  correlation of the output, and zero allocations across 400 blocks with a channel
+  compressor, a master limiter and the master fader all running.
+
 ## 0.19.3 — automation lanes
 
 Added:

@@ -92,6 +92,14 @@ public:
     double& master_volume_db() noexcept { return master_volume_db_; }
     double master_volume_db() const noexcept { return master_volume_db_; }
 
+    // The master chain: the same insert type as a channel, applied to the summed
+    // output. `master_monitor_bypass` is the A/B switch a mastering chain needs:
+    // it skips the chain without losing it.
+    std::vector<Insert>& master_inserts() noexcept { return master_inserts_; }
+    const std::vector<Insert>& master_inserts() const noexcept { return master_inserts_; }
+    bool& master_monitor_bypass() noexcept { return master_monitor_bypass_; }
+    bool master_monitor_bypass() const noexcept { return master_monitor_bypass_; }
+
     bool any_solo() const noexcept;
     bool is_audible(int index) const;
 
@@ -99,6 +107,8 @@ private:
     bool feeds(int from, int to) const noexcept;   // follows the output chain
     std::vector<Channel> channels_;
     double master_volume_db_ = 0.0;
+    std::vector<Insert> master_inserts_;
+    bool master_monitor_bypass_ = false;
 };
 
 }  // namespace genesis::mixer

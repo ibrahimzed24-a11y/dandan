@@ -51,6 +51,20 @@ bool MixerProcessor::prepare(const Mixer& mixer, double sample_rate, std::string
             inserts_[static_cast<std::size_t>(index)].push_back(std::move(prepared));
         }
     }
+    // The master chain, built the same way as a channel's.
+    master_inserts_.clear();
+    for (const Insert& insert : mixer.master_inserts()) {
+        if (!insert.effect.has_value()) {
+            continue;
+        }
+        PreparedInsert prepared;
+        prepared.effect = *insert.effect;
+        prepared.bypassed = insert.bypassed;
+        prepared.parallel = insert.parallel;
+        prepared.wet = insert.wet;
+        prepared.sidechain = insert.sidechain;
+        master_inserts_.push_back(std::move(prepared));
+    }
     return true;
 }
 
@@ -286,6 +300,39 @@ void MixerProcessor::process(const Mixer& mixer, const std::vector<Source>& sour
                 target_left[i] += left[i];
                 target_right[i] += right[i];
             }
+        }
+    }
+
+    // The master chain runs on the summed output, then the master fader, then the
+    // meter: the meter reads what leaves the mixer, not what went into it.
+    if (!mixer.master_monitor_bypass()) {
+        for (auto& prepared : master_inserts_) {
+            if (prepared.bypassed) {
+                continue;
+            }
+            for (std::size_t i = 0; i < frames; ++i) {
+                double l = master_left[i];
+                double r = master_right[i];
+                const double dry_left = l;
+                const double dry_right = r;
+                dsp::run_effect(prepared.effect, l, r);
+                if (prepared.parallel) {
+                    l = dry_left + l * prepared.wet;
+                    r = dry_right + r * prepared.wet;
+                } else {
+                    l = dry_left * (1.0 - prepared.wet) + l * prepared.wet;
+                    r = dry_right * (1.0 - prepared.wet) + r * prepared.wet;
+                }
+                master_left[i] = l;
+                master_right[i] = r;
+            }
+        }
+    }
+    const double master_gain = db_to_linear(mixer.master_volume_db());
+    if (master_gain != 1.0) {
+        for (std::size_t i = 0; i < frames; ++i) {
+            master_left[i] *= master_gain;
+            master_right[i] *= master_gain;
         }
     }
 
