@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.19.9 — song arrangement
+
+Added:
+
+* `engine/arrangement`: `Section` (a pattern and how many times it plays) and
+  `Song` (patterns, sections, tempo, meter). A song knows its length in bars and
+  ticks, validates itself, flattens into one pattern with every section placed at
+  its own start tick and fresh note ids, and compiles to a MIDI sequence that keeps
+  each note's own channel so drums stay on channel 10.
+* Tests: 5 new tests (362 total, 31 suites): the length arithmetic, the placement
+  of each section and of a pattern's own last-bar note inside its repeat, the
+  compiled sequence's tempo, track count, note-on and note-off counts and
+  determinism, seven invalid songs refused with reasons, and channels surviving
+  the arrangement.
+
+Still open and named in `docs/KNOWN_ISSUES.md` items 53 and 65: the arrangement is
+not in the project file, the renderer does not play one, a section cannot be
+regenerated on its own, and nothing builds a song from a groove yet.
+
 ## 0.19.8 — the renderer saves and reopens its own session
 
 Added:

@@ -306,8 +306,12 @@ as working elsewhere in the repository.
 52. **Step probability is applied when generating, not when playing.** A step
     keeps its velocity, offset and ratchet, but the probability lane is decided at
     generation time so a pattern is reproducible as data.
-53. **No pattern chaining or song arrangement.** A pattern is 1 to 64 bars of one
-    grid; variations, chaining and a timeline are not built.
+53. **A song can be arranged, but not yet saved or heard.** `engine/arrangement`
+    places patterns into sections with repeat counts and flattens or compiles the
+    result, so a loop can become a song in code. What is missing: the arrangement
+    is not in the project file, the renderer does not play one, and a section
+    cannot be regenerated on its own - regenerating a pattern changes every
+    section that uses it.
 54. **The drum styles and the melody profiles are two tables.** The specification
     names ten styles; the melody profiles cover eight of them and the drum styles
     cover all ten, so Tech House, Downtempo and Experimental Electronic have a
@@ -347,8 +351,10 @@ as working elsewhere in the repository.
     whole track. Per-bar and per-step locks exist in the bassline engine only.
 64. **No A/B comparison.** Two grooves can be generated and compared in code, but
     there is no listening comparison, because there is no audio playback yet.
-65. **No arrangement sections.** A groove is one loop of up to 32 bars. Sections,
-    chaining and a timeline are not built.
+65. **A groove is still one loop.** `groove::generate` produces a single pass of up
+    to 32 bars and knows nothing about sections. `arrangement::Song` can chain
+    patterns into a song, but nothing builds one from a groove yet, and there is no
+    timeline, no per-section variation and no intro, break or outro rule.
 66. **The groove does not route to the internal synth.** It produces patterns and
     MIDI. Rendering a groove through the built-in instrument by hand is possible;
     a project-level routing is not wired to the groove generator.

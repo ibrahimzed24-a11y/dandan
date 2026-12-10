@@ -90,7 +90,7 @@ AU and CLAP targets need macOS with Xcode and are not started.
 * Not a finished product: `docs/KNOWN_ISSUES.md` lists every known gap, including
   the parts of each engine that are deliberately unfinished.
 
-357 automated tests across 30 suites, 0 failures. Clean under
+362 automated tests across 31 suites, 0 failures. Clean under
 AddressSanitizer + UndefinedBehaviorSanitizer with leak detection. See
 `docs/QA.md` for the test inventory and `docs/KNOWN_ISSUES.md` for what is
 deliberately unfinished.
@@ -137,6 +137,7 @@ engine/midi_input/    live MIDI normaliser with stuck-note protection
 engine/mixer/         mixer channels, buses, inserts, sends, routing checks, the processor that runs them, automation lanes, and the master chain with its meter
 engine/drums/         multi-channel drum sequencer and generator
 engine/groove/        coordinated drums, bass and arpeggio generation
+engine/arrangement/   patterns placed into sections, flattened into a song and compiled
 engine/dsp/           audio DSP primitives (EQ, dynamics, delay, reverb, modulation, saturation, stereo)
 engine/profiles/      style profiles as generation parameters
 engine/project/       JSON, project file, generation orchestration
