@@ -22,7 +22,16 @@
 
 namespace genesis::arpeggiator {
 
-enum class Order { Up = 0, Down, UpDown, DownUp, Random, Custom };
+enum class Order { Up = 0, Down, UpDown, DownUp, Random, Custom, AsPlayed };
+
+// How a step is measured against the beat: straight, a triplet (two thirds of a
+// straight step) or dotted (three halves of one).
+enum class DivisionKind { Straight = 0, Triplet, Dotted };
+std::string division_name(DivisionKind kind);
+std::optional<DivisionKind> parse_division(std::string_view name);
+
+// What a step does when a step pattern is in use.
+enum class StepKind : std::int8_t { Rest = 0, Note = 1, Tie = 2 };
 
 std::string order_name(Order order);
 std::optional<Order> parse_order(std::string_view name);
@@ -42,6 +51,15 @@ struct Settings {
 
     int velocity = 90;
     int channel = 3;
+
+    DivisionKind division_kind = DivisionKind::Straight;
+    // Per-step behaviour, 1..64 entries. Empty means every step plays a note.
+    // A tie extends the note before it instead of starting a new one.
+    std::vector<StepKind> steps;
+    // Per-step velocity, 0..127. Empty means settings.velocity plus the accent.
+    std::vector<int> velocity_steps;
+    // Notes per step: 2 or 3 splits a step into that many repeats.
+    int ratchet = 1;
 
     // 1-based chord-tone positions, used when order == Custom. Empty means the
     // voicing order as given.

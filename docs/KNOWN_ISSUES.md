@@ -263,3 +263,21 @@ as working elsewhere in the repository.
     file.
 45. **Transport state is tempo and meter only.** No playhead position, no loop
     range, no count-in, no recording takes.
+
+## Arpeggiator
+
+46. **No autonomous scale-based mode yet.** The arpeggiator walks a chord voicing
+    it is handed, or a progression's voicings. It cannot generate a pattern from
+    a key and scale with no chord, which the specification asks for as a mode of
+    its own.
+47. **As-played needs the caller's order.** `expand_order` keeps the voicing
+    order it receives; whether that order is the player's depends on the caller,
+    because live chord detection is on the platform side.
+48. **Ratchet repeats share one velocity and pitch.** There is no per-repeat
+    velocity shape, no ratchet probability, and ratchets do not cross steps.
+49. **Step lanes are per step, not per note.** No probability lane per step, no
+    per-step gate lane, and ties only extend the note immediately before them.
+50. **Style profiles are not built yet.** The specification's eight profiles
+    (Progressive House, Melodic Techno, Organic House, Deep House, Trance,
+    Psytrance, Ambient, Cinematic and Experimental) are not implemented, so no
+    claim is made that the generators follow any genre.

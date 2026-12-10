@@ -33,6 +33,7 @@ enum class ScaleId {
     DiminishedHalfWhole,
     PhrygianDominant,
     HungarianMinor,
+    Chromatic,
     Custom
 };
 

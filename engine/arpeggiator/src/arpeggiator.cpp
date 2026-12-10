@@ -13,6 +13,7 @@ std::string order_name(Order order) {
         case Order::DownUp: return "down_up";
         case Order::Random: return "random";
         case Order::Custom: return "custom";
+        case Order::AsPlayed: return "as_played";
     }
     return "up";
 }
@@ -24,6 +25,23 @@ std::optional<Order> parse_order(std::string_view name) {
     if (name == "down_up" || name == "downup") return Order::DownUp;
     if (name == "random") return Order::Random;
     if (name == "custom") return Order::Custom;
+    if (name == "as_played" || name == "asplayed") return Order::AsPlayed;
+    return std::nullopt;
+}
+
+std::string division_name(DivisionKind kind) {
+    switch (kind) {
+        case DivisionKind::Straight: return "straight";
+        case DivisionKind::Triplet: return "triplet";
+        case DivisionKind::Dotted: return "dotted";
+    }
+    return "straight";
+}
+
+std::optional<DivisionKind> parse_division(std::string_view name) {
+    if (name == "straight") return DivisionKind::Straight;
+    if (name == "triplet" || name == "triplets") return DivisionKind::Triplet;
+    if (name == "dotted" || name == "dot") return DivisionKind::Dotted;
     return std::nullopt;
 }
 
@@ -45,6 +63,22 @@ bool Settings::validate(std::string* error) const {
     }
     if (velocity < kMinVelocity || velocity > kMaxVelocity) return fail("arpeggiator velocity out of range");
     if (channel < kMinMidiChannel || channel > kMaxMidiChannel) return fail("arpeggiator channel out of range");
+    if (steps.size() > 64) return fail("arpeggiator step pattern is limited to 64 steps");
+    for (const StepKind step : steps) {
+        if (step != StepKind::Rest && step != StepKind::Note && step != StepKind::Tie) {
+            return fail("arpeggiator step pattern has an unknown step kind");
+        }
+    }
+    if (!steps.empty() && steps.front() == StepKind::Tie) {
+        return fail("arpeggiator step pattern cannot start with a tie");
+    }
+    if (velocity_steps.size() > 64) return fail("arpeggiator velocity pattern is limited to 64 steps");
+    for (int value : velocity_steps) {
+        if (value < kMinVelocity || value > kMaxVelocity) {
+            return fail("arpeggiator velocity pattern value out of range");
+        }
+    }
+    if (ratchet < 1 || ratchet > 4) return fail("arpeggiator ratchet must be 1..4");
     for (int index : custom_order) {
         if (index < 1) return fail("arpeggiator custom_order entries are 1-based and must be positive");
     }
@@ -70,6 +104,20 @@ std::vector<int> expand_order(const std::vector<int>& voicing, Order order, int 
     }
     if (ascending.empty()) {
         return ascending;
+    }
+    if (order == Order::AsPlayed) {
+        // As played keeps the order the notes were given in, then repeats that
+        // order an octave up for each extra octave.
+        std::vector<int> played;
+        for (int o = 0; o < oct; ++o) {
+            for (int pitch : voicing) {
+                const int shifted = pitch + 12 * o;
+                if (shifted <= kMaxMidiNote) {
+                    played.push_back(shifted);
+                }
+            }
+        }
+        return played;
     }
 
     std::vector<int> result;
@@ -98,6 +146,9 @@ std::vector<int> expand_order(const std::vector<int>& voicing, Order order, int 
         }
         case Order::Random:
             result = ascending;  // the caller picks per step
+            break;
+        case Order::AsPlayed:
+            result = ascending;   // handled above; kept so the switch is exhaustive
             break;
         case Order::Custom: {
             const std::vector<int> order_indices = custom_order.empty()
@@ -140,36 +191,65 @@ void arpeggiate_span(const std::vector<int>& voicing, const Settings& settings, 
         return;
     }
     const Tick span = span_end - span_start;
-    const Tick step_ticks = std::max<Tick>(1, genesis::ticks_per_beat(settings.ppq, settings.beat_unit) / settings.division);
+    Tick step_ticks = std::max<Tick>(1, genesis::ticks_per_beat(settings.ppq, settings.beat_unit) / settings.division);
+    // A triplet step is two thirds of a straight one, a dotted step three halves.
+    if (settings.division_kind == DivisionKind::Triplet) {
+        step_ticks = std::max<Tick>(1, (step_ticks * 2) / 3);
+    } else if (settings.division_kind == DivisionKind::Dotted) {
+        step_ticks = std::max<Tick>(1, (step_ticks * 3) / 2);
+    }
     const int steps = static_cast<int>(span / step_ticks);
+    const Tick bar_ticks = genesis::ticks_per_bar(settings.ppq, settings.beats_per_bar, settings.beat_unit);
+    int last_added = -1;   // index into out's notes, for ties
     for (int i = 0; i < steps; ++i) {
+        const std::size_t pattern_index = settings.steps.empty()
+            ? 0
+            : static_cast<std::size_t>(i) % settings.steps.size();
+        const StepKind kind = settings.steps.empty() ? StepKind::Note : settings.steps[pattern_index];
+        const Tick step_start = span_start + static_cast<Tick>(i) * step_ticks;
+        if (kind == StepKind::Rest) {
+            continue;
+        }
+        if (kind == StepKind::Tie) {
+            // Extend the note before it by this whole step instead of starting one.
+            if (last_added >= 0) {
+                out.notes[static_cast<std::size_t>(last_added)].duration += step_ticks;
+            }
+            continue;
+        }
         if (!rng.chance(settings.note_probability)) {
             continue;
         }
         const std::size_t index = settings.order == Order::Random
             ? rng.pick_index(cycle.size())
             : static_cast<std::size_t>(i) % cycle.size();
-        pattern::Note note;
-        note.start = span_start + static_cast<Tick>(i) * step_ticks;
         double gate = settings.gate;
-        if (gate_per_bar != nullptr && !gate_per_bar->empty()) {
-            const Tick bar = genesis::ticks_per_bar(settings.ppq, settings.beats_per_bar, settings.beat_unit);
-            if (bar > 0) {
-                const std::size_t bar_index = static_cast<std::size_t>(note.start / bar);
-                gate *= (*gate_per_bar)[std::min(bar_index, gate_per_bar->size() - 1)];
-            }
+        if (gate_per_bar != nullptr && !gate_per_bar->empty() && bar_ticks > 0) {
+            const std::size_t bar_index = static_cast<std::size_t>(step_start / bar_ticks);
+            gate *= (*gate_per_bar)[std::min(bar_index, gate_per_bar->size() - 1)];
         }
         gate = std::clamp(gate, 0.02, 1.0);
-        note.duration = std::max<Tick>(1, static_cast<Tick>(std::llround(static_cast<double>(step_ticks) * gate)));
-        note.pitch = cycle[index];
-        const bool on_beat = (i % settings.division) == 0;
         int velocity = settings.velocity;
-        if (on_beat) {
+        if (!settings.velocity_steps.empty()) {
+            velocity = settings.velocity_steps[static_cast<std::size_t>(i) % settings.velocity_steps.size()];
+        } else if ((i % settings.division) == 0) {
             velocity += static_cast<int>(std::llround(settings.accent * static_cast<double>(127 - settings.velocity)));
         }
-        note.velocity = std::clamp(velocity, kMinVelocity, kMaxVelocity);
-        note.channel = settings.channel;
-        out.add(note);
+        velocity = std::clamp(velocity, kMinVelocity, kMaxVelocity);
+
+        const int ratchet = std::clamp(settings.ratchet, 1, 4);
+        const Tick ratchet_ticks = std::max<Tick>(1, step_ticks / ratchet);
+        const Tick note_ticks = std::max<Tick>(1, static_cast<Tick>(std::llround(static_cast<double>(ratchet_ticks) * gate)));
+        for (int repeat = 0; repeat < ratchet; ++repeat) {
+            pattern::Note note;
+            note.start = step_start + static_cast<Tick>(repeat) * ratchet_ticks;
+            note.duration = note_ticks;
+            note.pitch = cycle[index];
+            note.velocity = velocity;
+            note.channel = settings.channel;
+            out.add(note);
+            last_added = static_cast<int>(out.notes.size()) - 1;
+        }
     }
 }
 

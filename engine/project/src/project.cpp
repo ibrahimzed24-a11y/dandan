@@ -135,6 +135,18 @@ json::Value arpeggiator_to_json(const arpeggiator::Settings& settings) {
         custom.push(Value::integer(index));
     }
     out.set("custom_order", std::move(custom));
+    out.set("division_kind", Value::string(arpeggiator::division_name(settings.division_kind)));
+    Value steps = Value::array();
+    for (const auto step : settings.steps) {
+        steps.push(Value::integer(static_cast<std::int64_t>(step)));
+    }
+    out.set("steps", std::move(steps));
+    Value velocities = Value::array();
+    for (int value : settings.velocity_steps) {
+        velocities.push(Value::integer(value));
+    }
+    out.set("velocity_steps", std::move(velocities));
+    out.set("ratchet", Value::integer(settings.ratchet));
     return out;
 }
 
@@ -770,9 +782,30 @@ bool from_json(std::string_view text, Project& out, std::string* error, std::vec
                     s.custom_order.push_back(element.as_int());
                 }
             }
+            if (const Value* kind = arp->find("division_kind"); kind != nullptr && kind->is_string()) {
+                if (const auto parsed_kind = arpeggiator::parse_division(kind->as_string())) {
+                    s.division_kind = *parsed_kind;
+                } else if (warnings != nullptr) {
+                    warnings->push_back("unknown arpeggiator division '" + kind->as_string() + "' ignored");
+                }
+            }
+            if (const Value* steps = arp->find("steps"); steps != nullptr && steps->is_array()) {
+                s.steps.clear();
+                for (const auto& element : steps->elements()) {
+                    s.steps.push_back(static_cast<arpeggiator::StepKind>(element.as_int()));
+                }
+            }
+            if (const Value* velocities = arp->find("velocity_steps"); velocities != nullptr && velocities->is_array()) {
+                s.velocity_steps.clear();
+                for (const auto& element : velocities->elements()) {
+                    s.velocity_steps.push_back(element.as_int());
+                }
+            }
+            read_int(*arp, "ratchet", s.ratchet);
             collect_unknown(*arp,
                             {"ppq", "bars", "beats_per_bar", "beat_unit", "order", "octaves", "division",
-                             "gate", "note_probability", "accent", "velocity", "channel", "custom_order"},
+                             "gate", "note_probability", "accent", "velocity", "channel", "custom_order",
+                             "division_kind", "steps", "velocity_steps", "ratchet"},
                             "engines.arpeggiator.", warnings);
         }
         if (const Value* bass = engines->find("bassline"); bass != nullptr && bass->is_object()) {

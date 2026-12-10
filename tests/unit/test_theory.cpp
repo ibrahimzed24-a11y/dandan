@@ -37,7 +37,7 @@ TEST(theory, parse_note_names) {
 }
 
 TEST(theory, every_builtin_scale_is_well_formed) {
-    CHECK_EQ(all_scales().size(), static_cast<std::size_t>(17));
+    CHECK_EQ(all_scales().size(), static_cast<std::size_t>(18));
     for (const auto& scale : all_scales()) {
         CHECK(valid_degrees(scale.degrees));
         CHECK_EQ(scale.degrees.front(), 0);

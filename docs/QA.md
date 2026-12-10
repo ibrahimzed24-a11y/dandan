@@ -4,16 +4,16 @@
 
 ```sh
 cmake --build build -j && cd build && ctest --output-on-failure
-./build/genesis_tests              # all 258 tests
+./build/genesis_tests              # all 267 tests
 ./build/genesis_tests scheduler    # one suite
 ```
 
-## Test inventory (258 tests, 25 suites, 0 failures)
+## Test inventory (267 tests, 26 suites, 0 failures)
 
 | Suite | Tests | Covers |
 | --- | --- | --- |
 | `rng` | 15 | Reproducibility, pinned known values, bounds, uniformity (60k draws per bucket), degenerate inputs, reseeding |
-| `theory` | 24 | Pitch names and octaves, note-name parsing, 17 scales, aliases, degree maths, snapping, chord construction, quality classification for all 16 named qualities across 12 roots, inversions, voicing ranges, diatonic triads/sevenths in major/harmonic minor/modes/pentatonic, roman numerals, voice leading |
+| `theory` | 24 | Pitch names and octaves, note-name parsing, 18 scales, aliases, degree maths, snapping, chord construction, quality classification for all 16 named qualities across 12 roots, inversions, voicing ranges, diatonic triads/sevenths in major/harmonic minor/modes/pentatonic, roman numerals, voice leading |
 | `pattern` | 10 | Meter maths (4/4, 3/4, 7/8), id assignment, sorting, range queries, locking, validation of eight distinct defects, monophony |
 | `json` | 9 | Scalars, nesting, number-literal round trip, 64-bit seed integrity, member order, escapes and unicode, eight malformed inputs |
 | `project` | 12 | Byte-identical JSON round trip, large seed, determinism, seed sensitivity, save/load/regenerate, version refusal, foreign-file refusal, unknown-key warnings, locked-note preservation, sequence build |
@@ -36,6 +36,7 @@ cmake --build build -j && cd build && ctest --output-on-failure
 | `mixer` | 10 | Equal-power pan law at centre, in decibels on the fader and hard left and right; mute on a channel and on a bus that feeds it; solo keeping the soloed channel's path through its bus open while silencing neighbours; bus gain multiplying into the master; pre- and post-fader sends including a muted channel sending nothing; routing cycles, a channel routed to itself, dangling destinations and a send that feeds back all refused; out-of-range volume, pan, send level and insert wet refused; a full board refusing another channel; insert order, bypass and wet kept per slot |
 | `plugins` | 6 | Format and architecture names parsing both ways; compatibility refused when it cannot be proven (wrong architecture with both sides named, unknown architecture, crashed scan, a failed scan's own reason kept); scan counts of usable and failed plugins; the same plugin scanned twice keeping one entry and the newer version; case-insensitive search with an instruments-only filter; a plugin with no outputs not counting as audio |
 | `session` | 5 | Base64 round trip of binary bytes including NUL and 0xFF, and refusal of malformed text; the mixer restored channel for channel with identical gains and a valid graph; scanned plugins and instance state blobs restored including a crashed plugin's failure text; a project keeping its session while still generating the same music, with a second save producing identical bytes; a broken session refused with a reason and an unknown session key reported as a warning |
+| `arpeggiator_steps` | 9 | As-played keeping the order the notes were given while up sorts them; triplet steps at two thirds of a straight step (24 in a 4/4 bar) and dotted at three halves, checked on note positions; a rest step silent and a tie extending the note before it; a velocity lane replacing the accent rule; a ratchet splitting a step into repeats inside it; step patterns longer than 64 refused and a tie at step 0 refused; determinism of the whole step machinery per seed; the step settings surviving a project round trip with identical bytes; the chromatic scale present, 12 degrees, and snapping as the identity over two octaves |
 | `milestone` | 5 | The acceptance path: seed → patterns → events → `.mid` → parse back → identical bytes; save/reload/regenerate; seed and key sensitivity |
 
 ## Acceptance criteria from the blueprint (section 5) and where they stand

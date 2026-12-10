@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.12.0 — arpeggiator step machinery and the chromatic scale
+
+Added:
+
+* `Order::AsPlayed`: the arpeggiator walks the voicing in the order it was given
+  instead of sorting it, across the octave range.
+* `DivisionKind` (straight, triplet, dotted): a triplet step is two thirds of a
+  straight step and a dotted step three halves, so 24 triplet sixteenths fit in a
+  4/4 bar where 16 straight ones do.
+* Step lanes: `steps` (up to 64 entries of rest, note or tie), `velocity_steps`
+  (a per-step velocity lane that replaces the accent rule) and `ratchet` (1 to 4
+  repeats inside a step). A tie extends the note before it by a whole step, and a
+  step pattern may not start with a tie.
+* `ScaleId::Chromatic`, the 18th built-in scale, with snapping as the identity.
+* The arpeggiator's new settings round trip through the project file, and a
+  loaded project saves to identical bytes.
+* Tests: 9 new tests (267 total, 26 suites).
+
 ## 0.11.0 — plugin descriptors and session persistence
 
 Added:

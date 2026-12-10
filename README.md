@@ -36,7 +36,7 @@ AU and CLAP targets need macOS with Xcode and are not started.
 
 | Area | State |
 | --- | --- |
-| Music theory: pitches, 17 scales, modes, chords, inversions, voicings, voice leading | Implemented, tested |
+| Music theory: pitches, 18 scales, modes, chords, inversions, voicings, voice leading | Implemented, tested |
 | Key system: diatonic triads/sevenths derived from the scale itself | Implemented, tested |
 | Pattern model: notes, stable ids, motif lock, meter maths, validation | Implemented, tested |
 | Seeded deterministic randomness (xoshiro256**, pinned by tests) | Implemented, tested |
@@ -47,7 +47,7 @@ AU and CLAP targets need macOS with Xcode and are not started.
 | Melody engine (monophonic) | First slice implemented, tested |
 | Harmony engine (progressions, voice-led voicings) | First slice implemented, tested |
 | Rhythm engine (lanes, Euclidean, polymeter, swing, ratchets, ghosts) | First slice implemented, tested |
-| Arpeggiator (up/down/up-down/down-up/random/custom, octaves, gate) | First slice implemented, tested |
+| Arpeggiator (up/down/up-down/down-up/random/custom/as-played, octaves, gate, triplet and dotted divisions, rest/tie/velocity step lanes, ratchets) | Implemented, tested |
 | Bassline engine (chord-root following, in-key passing tones, kick avoidance) | First slice implemented, tested |
 | Musical Intelligence Layer (melody agrees with the active chord) | First slice implemented, tested, opt in |
 | Evolution engine (mutation, locks, sections, A/B distance) | First slice implemented, tested |
@@ -79,7 +79,7 @@ AU and CLAP targets need macOS with Xcode and are not started.
 * Not a finished product: `docs/KNOWN_ISSUES.md` lists every known gap, including
   the parts of each engine that are deliberately unfinished.
 
-258 automated tests across 25 suites, 0 failures. Clean under
+267 automated tests across 26 suites, 0 failures. Clean under
 AddressSanitizer + UndefinedBehaviorSanitizer with leak detection. See
 `docs/QA.md` for the test inventory and `docs/KNOWN_ISSUES.md` for what is
 deliberately unfinished.
@@ -89,7 +89,7 @@ deliberately unfinished.
 ```sh
 cmake -S . -B build
 cmake --build build -j
-cd build && ctest          # 25 suites
+cd build && ctest          # 26 suites
 ./genesis_demo --seed 20261210 --key C --scale natural_minor --bpm 124 --bars 8 --out /tmp/out
 ```
 
