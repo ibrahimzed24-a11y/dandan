@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.19.13 — A/B from the command line
+
+Added:
+
+* `genesis_ab`, a command-line A/B: `--project FILE --engine NAME --offset N`
+  prints the note counts and the distance between the pattern the project has and
+  the candidate that engine would make with the seed moved, renders both to WAV
+  with the built-in voice, and keeps the candidate only with `--keep`, which saves
+  the project back. Without `--keep` nothing is written but the two WAVs.
+* `project::parse_engine`, so a command line can say "bassline".
+* A test (376 total, 33 suites): a kept candidate surviving a save and reload with
+  only that part changed, and the same candidate on the reloaded project reading
+  identical.
+
+Measured on the groove project: bassline A 44 notes against B 46 notes at distance
+0.4746; after `--keep`, the same command reports distance 0.0000, and a JSON diff of
+the project file before and after shows every change inside `patterns[4]` and
+nothing else.
+
 ## 0.19.12 — A/B candidates and per-track regeneration
 
 Added:

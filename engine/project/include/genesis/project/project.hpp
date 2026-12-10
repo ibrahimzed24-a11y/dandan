@@ -20,6 +20,8 @@
 #include "genesis/midi/sequence.hpp"
 #include "genesis/modulation/modulation.hpp"
 #include "genesis/pattern/pattern.hpp"
+
+#include <optional>
 #include "genesis/project/session.hpp"
 #include "genesis/rhythm/rhythm.hpp"
 #include "genesis/theory/key.hpp"
@@ -90,6 +92,9 @@ void regenerate(Project& project);
 enum class Engine { Melody = 0, Harmony, Rhythm, Arpeggio, Bassline, Drums };
 
 std::string engine_name(Engine engine);
+
+// Parses an engine name, so a command line can say "bassline" instead of 4.
+std::optional<Engine> parse_engine(std::string_view name);
 int engine_pattern_index(Engine engine);
 
 // One candidate for one engine: the pattern that engine would produce with the

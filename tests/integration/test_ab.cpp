@@ -2,6 +2,7 @@
 #include "genesis/project/project.hpp"
 #include "harness.hpp"
 
+#include <cstdio>
 #include <string>
 
 using namespace genesis;
@@ -141,4 +142,38 @@ TEST(ab, an_engine_this_build_does_not_have_is_refused) {
     CHECK_EQ(engine_name(Engine::Bassline), std::string("bassline"));
     CHECK_EQ(engine_name(Engine::Drums), std::string("drums"));
     CHECK_EQ(engine_pattern_index(Engine::Drums), 5);
+}
+
+TEST(ab, a_kept_candidate_survives_a_save_and_reload_and_only_that_part_changes) {
+    // The command-line A/B writes the kept pattern back into the project file, so
+    // the path that matters is: keep, save, reload, and check that the candidate is
+    // there and that nothing else moved.
+    Project project = make_project();
+    const std::vector<pattern::Pattern> before = project.patterns;
+    const std::string path = "/tmp/genesis-ab-test.genesis";
+    std::string error;
+    CHECK(save_project(project, path, &error));
+
+    const Candidate candidate = candidate_for(project, Engine::Bassline, 4);
+    keep(project, candidate);
+    CHECK(save_project(project, path, &error));
+
+    Project reloaded;
+    std::vector<std::string> warnings;
+    CHECK(load_project(path, reloaded, &error, &warnings));
+    CHECK(warnings.empty());
+    CHECK_EQ(reloaded.patterns.size(), before.size());
+    for (int index = 0; index < static_cast<int>(before.size()); ++index) {
+        if (index == static_cast<int>(Engine::Bassline)) {
+            CHECK(same_notes(reloaded.patterns[static_cast<std::size_t>(index)], candidate.pattern));
+        } else {
+            CHECK(same_notes(reloaded.patterns[static_cast<std::size_t>(index)], before[static_cast<std::size_t>(index)]));
+        }
+    }
+
+    // Asking for the same candidate again on the reloaded project is now a no-op,
+    // which is what the command line reports as distance 0.
+    const Candidate again = candidate_for(reloaded, Engine::Bassline, 4);
+    CHECK(compare_patterns(reloaded.patterns[static_cast<int>(Engine::Bassline)], again.pattern).identical);
+    std::remove(path.c_str());
 }

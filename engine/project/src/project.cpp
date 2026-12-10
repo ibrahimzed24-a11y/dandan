@@ -545,6 +545,16 @@ std::string engine_name(Engine engine) {
     return "unknown";
 }
 
+std::optional<Engine> parse_engine(std::string_view name) {
+    for (const Engine engine : {Engine::Melody, Engine::Harmony, Engine::Rhythm, Engine::Arpeggio, Engine::Bassline,
+                                Engine::Drums}) {
+        if (engine_name(engine) == name) {
+            return engine;
+        }
+    }
+    return std::nullopt;
+}
+
 int engine_pattern_index(Engine engine) {
     return static_cast<int>(engine);
 }

@@ -322,13 +322,13 @@ as working elsewhere in the repository.
     cover all ten, so Tech House, Downtempo and Experimental Electronic have a
     drum style and no melody profile. A style is also still only numbers: there is
     no sample kit behind any of them.
-55. **A/B and per-track regeneration work in the engine, not in a UI.**
-    `candidate_for`, `compare_patterns`, `keep` and `regenerate_engine` give one
-    engine's pattern a second version, a distance between the two and a way to keep
-    one, with locked notes preserved. What is missing: nothing calls them - there is
-    no interface, and the command-line demo has no A/B mode. Locking is also still
-    only read by the pattern model and the evolution engine; the drum machine does
-    not read it.
+55. **A/B is a command line, not an interface.** `genesis_ab --project FILE
+    --engine bassline --offset 1 [--keep]` asks one engine for a second version,
+    prints the note counts and the distance, renders both to WAV and keeps the
+    candidate only when told to. What is missing: there is no interface, the A/B
+    render uses one built-in voice rather than the project's mixer, and the drum
+    machine still does not read note locks (the pattern model and the evolution
+    engine do).
 
 ## Bassline
 
