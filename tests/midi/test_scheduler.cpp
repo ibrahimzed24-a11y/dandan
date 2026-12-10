@@ -423,3 +423,89 @@ TEST(scheduler, stopped_scheduler_does_not_advance) {
     CHECK_EQ(scheduler.position_ticks(), 0);
     CHECK(collector.events.empty());
 }
+
+// ---------------------------------------------------------------- tempo map ----
+
+TEST(scheduler, a_tempo_map_places_events_by_integrated_time) {
+    using namespace genesis::midi;
+    pattern::Pattern pattern;
+    pattern.bars = 4;
+    for (int i = 0; i < 4; ++i) {
+        pattern::Note note;
+        note.start = static_cast<Tick>(i) * 4 * 960;  // one note per bar
+        note.duration = 960;
+        note.pitch = 60 + i;
+        note.velocity = 90;
+        note.channel = 1;
+        pattern.add(note);
+    }
+    MidiSequence sequence;
+    sequence.ppq = pattern.ppq;
+    sequence.bpm = 120.0;
+    CompileOptions options;
+    options.ppq = pattern.ppq;
+    options.track = 0;
+    sequence.tracks.push_back(compile_pattern(pattern, options));
+
+    // Half tempo from bar 2 onwards.
+    TempoMap map;
+    std::string error;
+    CHECK(map.set({{0, 120.0}, {4 * 960, 60.0}}, &error));
+
+    MidiScheduler plain;
+    plain.prepare(48000.0, 512);
+    plain.set_sequence(sequence);
+    plain.play(0);
+
+    MidiScheduler mapped;
+    mapped.prepare(48000.0, 512);
+    mapped.set_sequence(sequence);
+    mapped.set_tempo_map(map);
+    mapped.play(0);
+
+    ScheduledEvent buffer[512];
+    std::vector<SampleTime> plain_ons;
+    std::vector<SampleTime> mapped_ons;
+    const int blocks = static_cast<int>(48000.0 * 20.0 / 512.0);
+    for (int i = 0; i < blocks; ++i) {
+        const int n = plain.process(512, buffer, 512);
+        for (int j = 0; j < n; ++j) {
+            if (is_note_on(buffer[j].event)) {
+                plain_ons.push_back(buffer[j].event.sample);
+            }
+        }
+        const int m = mapped.process(512, buffer, 512);
+        for (int j = 0; j < m; ++j) {
+            if (is_note_on(buffer[j].event)) {
+                mapped_ons.push_back(buffer[j].event.sample);
+            }
+        }
+    }
+    CHECK_EQ(plain_ons.size(), static_cast<std::size_t>(4));
+    CHECK_EQ(mapped_ons.size(), static_cast<std::size_t>(4));
+    // First two bars are identical, the third note is late by the tempo change.
+    CHECK_EQ(plain_ons[0], mapped_ons[0]);
+    CHECK_EQ(plain_ons[1], mapped_ons[1]);
+    CHECK(mapped_ons[2] > plain_ons[2]);
+    for (std::size_t i = 0; i < mapped_ons.size() && i < 4; ++i) {
+        const Tick tick = static_cast<Tick>(i) * 4 * 960;
+        // Within a block the frame offset is derived from the current tempo, so
+        // the bound here is one block, not one sample. See KNOWN_ISSUES item 7.
+        const double expected = map.samples_at(tick, 960, 48000.0);
+        CHECK_NEAR(static_cast<double>(mapped_ons[i]), expected, 512.0);
+    }
+}
+
+TEST(scheduler, setting_a_single_tempo_replaces_the_map) {
+    using namespace genesis::midi;
+    TempoMap map;
+    std::string error;
+    CHECK(map.set({{0, 90.0}, {960, 180.0}}, &error));
+    MidiScheduler scheduler;
+    scheduler.prepare(48000.0, 512);
+    scheduler.set_tempo_map(map);
+    CHECK_EQ(scheduler.tempo_map().point_count(), 2);
+    scheduler.set_tempo(120.0);
+    CHECK(scheduler.tempo_map().empty());
+    CHECK_NEAR(scheduler.tempo(), 120.0, 1e-12);
+}

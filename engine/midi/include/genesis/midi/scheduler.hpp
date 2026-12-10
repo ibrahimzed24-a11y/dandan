@@ -19,6 +19,7 @@
 #include "genesis/core/types.hpp"
 #include "genesis/midi/event.hpp"
 #include "genesis/midi/sequence.hpp"
+#include "genesis/midi/tempo_map.hpp"
 
 #include <array>
 #include <atomic>
@@ -80,6 +81,12 @@ public:
     int active_note_count() const noexcept { return active_count_; }
     const Stats& stats() const noexcept { return stats_; }
     double tempo() const noexcept { return bpm_; }
+
+    // A tempo map overrides the single tempo for the whole piece. Set it off the
+    // audio thread and after set_sequence(), which resets the tempo; the current
+    // position is preserved across the change.
+    void set_tempo_map(const TempoMap& map) noexcept;
+    const TempoMap& tempo_map() const noexcept { return tempo_map_; }
     double sample_rate() const noexcept { return sample_rate_; }
     int ppq() const noexcept { return ppq_; }
     bool loop_enabled() const noexcept { return loop_enabled_; }
@@ -108,6 +115,7 @@ private:
 
     double sample_rate_ = 48000.0;
     double bpm_ = 120.0;
+    TempoMap tempo_map_{};
     int ppq_ = kDefaultPpq;
     int max_block_frames_ = 512;
 

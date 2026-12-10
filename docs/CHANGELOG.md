@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0 — tempo map
+
+Added:
+
+* `engine/midi/tempo_map.hpp`: piecewise tempo as a sorted list of (tick, bpm)
+  points in fixed-capacity storage. Tick to sample conversion integrates the
+  segments, and the inverse conversion is exact at segment boundaries.
+* `MidiScheduler::set_tempo_map()`: the scheduler integrates the map for musical
+  position instead of scaling by one tempo; the position is preserved across the
+  change and `set_tempo()` replaces the map. In-block frame offsets are still
+  derived from the current tempo, so an event inside a block that straddles a
+  change can be up to one block late (KNOWN_ISSUES 7).
+* Tests: 9 new tests (176 total, 17 suites) across the map and the scheduler.
+
 ## 0.3.0 — Musical Intelligence Layer
 
 Added:

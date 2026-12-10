@@ -23,7 +23,21 @@ double MidiScheduler::ticks_per_sample() const noexcept {
 }
 
 double MidiScheduler::tick_at(SampleTime sample) const noexcept {
+    if (!tempo_map_.empty()) {
+        // Integrate the tempo map instead of scaling by one tempo: the map knows
+        // where the reference tick sits in samples, and the inverse conversion is
+        // exact at every tempo segment boundary.
+        const double origin = tempo_map_.samples_at(ref_tick_, ppq_, sample_rate_);
+        const double samples = origin + static_cast<double>(sample - ref_sample_);
+        return tempo_map_.tick_at(samples, ppq_, sample_rate_);
+    }
     return static_cast<double>(ref_tick_) + static_cast<double>(sample - ref_sample_) * ticks_per_sample();
+}
+
+void MidiScheduler::set_tempo_map(const TempoMap& map) noexcept {
+    const Tick position = position_ticks();
+    tempo_map_ = map;
+    anchor(position, sample_pos_);
 }
 
 void MidiScheduler::anchor(Tick tick, SampleTime sample) noexcept {
@@ -69,8 +83,10 @@ void MidiScheduler::set_tempo(double bpm) noexcept {
     if (!(bpm > 0.0)) {
         return;
     }
-    // Re-anchor so the musical position does not jump when tempo changes.
+    // Re-anchor so the musical position does not jump when tempo changes. An
+    // explicit single tempo replaces any map, so the two cannot disagree.
     const Tick position = position_ticks();
+    tempo_map_.clear();
     bpm_ = bpm;
     anchor(position, sample_pos_);
 }

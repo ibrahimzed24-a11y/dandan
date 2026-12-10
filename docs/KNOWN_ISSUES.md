@@ -79,9 +79,14 @@ as working elsewhere in the repository.
 
 ## Scheduler
 
-7. **One tempo per playback.** There is no tempo map, so a piece cannot have
-   tempo changes at specific bars yet. This is the next engine-level item after
-   the Musical Intelligence Layer. `set_tempo()` re-anchors at the current
+7. **A tempo map exists but its frame offsets are approximate.** The scheduler
+   accepts a `TempoMap` and integrates it for musical position, so a piece can
+   change tempo at specific bars. Inside a block, though, the frame offset of an
+   event is still derived from the current tempo rather than the map, so an
+   event that lands inside a block straddling a tempo change can be off by up to
+   one block (512 samples, about 11 ms at 48 kHz). Events are never lost,
+   doubled or left unpaired. Splitting blocks at every tempo change is the fix,
+   and it is not done yet. `set_tempo()` re-anchors at the current
    position and is safe, but it is a global change.
 8. **No time-signature changes during playback.** The meter is fixed per
    pattern and per file.
