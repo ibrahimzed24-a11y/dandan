@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.17.1 — the bassline settings are saved
+
+Fixed:
+
+* The project file now carries the bassline type and the controls added in 0.15.0
+  (octave range, rest probability, offbeat placement, phrase length, motif
+  repeat, mutation, swing). Before this, a saved project reopened with those
+  settings reset to their defaults while the pattern still claimed to be the type
+  that was chosen. An unknown type name in a file is reported as a warning and
+  leaves the loaded type alone.
+* Tests: 1 new test (310 total), a project round trip of every new field.
+
 ## 0.17.0 — the ten drum styles
 
 Added:

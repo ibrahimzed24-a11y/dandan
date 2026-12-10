@@ -5,6 +5,7 @@
 #include "genesis/bassline/bassline.hpp"
 #include "genesis/midi/scheduler.hpp"
 #include "genesis/midi/sequence.hpp"
+#include "genesis/project/project.hpp"
 #include "harness.hpp"
 
 #include <algorithm>
@@ -427,4 +428,35 @@ TEST(bassline, playing_a_generated_line_allocates_nothing_and_leaves_no_notes_he
     CHECK(scheduler.stats().note_ons > 0);
     CHECK_EQ(scheduler.stats().note_ons, scheduler.stats().note_offs);
     CHECK_EQ(scheduler.stats().note_ons_dropped, static_cast<std::uint64_t>(0));
+}
+
+TEST(bassline, the_type_and_its_controls_survive_a_project_round_trip) {
+    project::Project project;
+    project.seed = 20261210;
+    project.bassline = preset(BassType::Acid);
+    project.bassline.octave_low = 1;
+    project.bassline.octave_high = 3;
+    project.bassline.rest_probability = 0.25;
+    project.bassline.offbeats_only = true;
+    project.bassline.phrase_bars = 2;
+    project.bassline.motif_repeat = 0.5;
+    project.bassline.mutation = 0.3;
+    project.bassline.swing = 0.18;
+
+    const std::string saved = project::to_json(project);
+    project::Project loaded;
+    std::string error;
+    std::vector<std::string> warnings;
+    CHECK(project::from_json(saved, loaded, &error, &warnings));
+    CHECK(warnings.empty());
+    CHECK_EQ(static_cast<int>(loaded.bassline.type), static_cast<int>(BassType::Acid));
+    CHECK_EQ(loaded.bassline.octave_low, 1);
+    CHECK_EQ(loaded.bassline.octave_high, 3);
+    CHECK_NEAR(loaded.bassline.rest_probability, 0.25, 1e-9);
+    CHECK(loaded.bassline.offbeats_only);
+    CHECK_EQ(loaded.bassline.phrase_bars, 2);
+    CHECK_NEAR(loaded.bassline.motif_repeat, 0.5, 1e-9);
+    CHECK_NEAR(loaded.bassline.mutation, 0.3, 1e-9);
+    CHECK_NEAR(loaded.bassline.swing, 0.18, 1e-9);
+    CHECK_EQ(project::to_json(loaded), saved);
 }

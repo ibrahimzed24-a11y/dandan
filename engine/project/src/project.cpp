@@ -168,6 +168,15 @@ json::Value bassline_to_json(const bassline::Settings& settings) {
     out.set("velocity", Value::integer(settings.velocity));
     out.set("accent", Value::number(settings.accent));
     out.set("channel", Value::integer(settings.channel));
+    out.set("type", Value::string(bassline::bass_type_name(settings.type)));
+    out.set("octave_low", Value::integer(settings.octave_low));
+    out.set("octave_high", Value::integer(settings.octave_high));
+    out.set("rest_probability", Value::number(settings.rest_probability));
+    out.set("offbeats_only", Value::boolean(settings.offbeats_only));
+    out.set("phrase_bars", Value::integer(settings.phrase_bars));
+    out.set("motif_repeat", Value::number(settings.motif_repeat));
+    out.set("mutation", Value::number(settings.mutation));
+    out.set("swing", Value::number(settings.swing));
     return out;
 }
 
@@ -826,10 +835,27 @@ bool from_json(std::string_view text, Project& out, std::string* error, std::vec
             read_int(*bass, "velocity", s.velocity);
             read_double(*bass, "accent", s.accent);
             read_int(*bass, "channel", s.channel);
+            if (const Value* type = bass->find("type"); type != nullptr && type->is_string()) {
+                if (const auto found_type = bassline::parse_bass_type(type->as_string()); found_type.has_value()) {
+                    s.type = *found_type;
+                } else {
+                    warnings->push_back("engines.bassline.type: unknown bass type \"" + type->as_string() + "\"");
+                }
+            }
+            read_int(*bass, "octave_low", s.octave_low);
+            read_int(*bass, "octave_high", s.octave_high);
+            read_double(*bass, "rest_probability", s.rest_probability);
+            read_bool(*bass, "offbeats_only", s.offbeats_only);
+            read_int(*bass, "phrase_bars", s.phrase_bars);
+            read_double(*bass, "motif_repeat", s.motif_repeat);
+            read_double(*bass, "mutation", s.mutation);
+            read_double(*bass, "swing", s.swing);
             collect_unknown(*bass,
                             {"ppq", "bars", "beats_per_bar", "beat_unit", "octave", "division", "density",
                              "gate", "syncopation", "octave_probability", "fifth_probability",
-                             "passing_probability", "kick_avoidance", "velocity", "accent", "channel"},
+                             "passing_probability", "kick_avoidance", "velocity", "accent", "channel",
+                             "type", "octave_low", "octave_high", "rest_probability", "offbeats_only",
+                             "phrase_bars", "motif_repeat", "mutation", "swing"},
                             "engines.bassline.", warnings);
         }
         if (const Value* intelligence = engines->find("intelligence");
