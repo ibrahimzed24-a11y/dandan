@@ -28,15 +28,18 @@ TEST(level_match, a_sustained_part_is_matched_by_rms_and_the_peak_rule_stays_out
     const Part part = part_with_crest(0.2, 12.0);
     const PartLevelMatch match = match_part_level(reference_rms, reference_peak, part.rms, part.peak);
     CHECK_NEAR(match.rms_factor, 0.275, 1e-9);
-    CHECK_NEAR(match.peak_factor, 0.7536, 1e-4);
+    CHECK_NEAR(match.peak_factor, 2.0095, 1e-4);
     CHECK_NEAR(match.factor, 0.275, 1e-9);
     CHECK(match.factor == match.rms_factor);
 }
 
 TEST(level_match, a_percussive_part_is_held_back_by_its_peak_not_its_rms) {
-    // Same RMS as the part above, but 24 dB of crest: a hit, not a pad.
+    // Same RMS as the part above, but 24 dB of crest: a hit, not a pad. The default
+    // peak guard is loose on purpose, so this asks for a tight one.
+    PartLevelTargets targets;
+    targets.peak_ratio = 1.5;
     const Part part = part_with_crest(0.2, 24.0);
-    const PartLevelMatch match = match_part_level(0.1, 0.4, part.rms, part.peak);
+    const PartLevelMatch match = match_part_level(0.1, 0.4, part.rms, part.peak, targets);
     CHECK_NEAR(match.rms_factor, 0.275, 1e-9);
     CHECK_NEAR(match.peak_factor, 0.1893, 1e-4);
     CHECK(match.factor == match.peak_factor);
@@ -44,8 +47,10 @@ TEST(level_match, a_percussive_part_is_held_back_by_its_peak_not_its_rms) {
 }
 
 TEST(level_match, applying_the_factor_delivers_the_promise_the_rule_that_won_made) {
+    PartLevelTargets targets;
+    targets.peak_ratio = 1.5;
     const Part part = part_with_crest(0.2, 24.0);
-    const PartLevelMatch match = match_part_level(0.1, 0.4, part.rms, part.peak);
+    const PartLevelMatch match = match_part_level(0.1, 0.4, part.rms, part.peak, targets);
     const double matched_rms = part.rms * match.factor;
     const double matched_peak = part.peak * match.factor;
     CHECK(matched_peak <= 1.5 * 0.4 + 1e-12);      // the peak rule's ceiling holds

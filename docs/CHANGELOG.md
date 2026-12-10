@@ -1,22 +1,31 @@
 # Changelog
 
-## 0.19.24 — A part's level is matched by RMS and by peak
+## 0.19.24 — A part's level is matched by RMS, with a peak guard, and the drums got body
 
 Added `mixer::match_part_level`: a part is matched against the tonal half of the mix by
 whichever of two rules asks for the smaller factor - its RMS at 0.55 of the tonal RMS,
-or its peak at 1.5 times the tonal peak. The RMS rule is the one the mix was tuned on;
-the peak rule is there because a percussive part has far more peak per RMS, and matching
-one by RMS alone lets its transients take the master's headroom.
+or its peak at 4 times the tonal peak (12 dB). The RMS rule is the one the mix was tuned
+on; the peak guard only steps in when a part's transients would take more than 12 dB of
+headroom over the tonal part, which a drum part can and a sustained part cannot.
 
-`genesis_render` uses it for the drum part's fader, and prints both factors and the
-tonal and drum peak so the number on the fader can be checked against the rule.
+`genesis_render` uses it for the drum part's fader and prints both factors plus the
+tonal and drum peak, so the number on the fader can be checked against the rule.
 
-On the 8-bar groove: the RMS rule asked for 0.76x and the peak rule for 0.42x, so the
-fader is 0.42x. The master now measures -18.33 dBFS RMS against -18.59 with the old
-noise-synth drums, at the same -1.0 dBFS peak, no clipped samples, and the drum stem
-peaks at -3.81 dBFS instead of driving the limiter. Before this change the same groove
-came out 2.3 dB quieter than the old-drum render. The ratios themselves are taste and
-are written up as KNOWN_ISSUES 84.
+The perc preset's amp decay went from 0.16 s to 0.25 s: a hit with no body leaves the
+mix with the same RMS as before but a much higher peak, and that is what makes a master
+come out quiet.
+
+Measured on the 8-bar groove, both sides rendered from this same build so the comparison
+is one build against one build: the RMS rule decided on both (0.65x for the perc drums,
+5.63x for the old noise synth), so the drum part sits where the previously accepted mix
+had it - about 1 dB above the tonal half in RMS. Master peak -1.0 dBFS both sides, no
+clipped samples; master RMS -20.0 dBFS with the perc drums against -18.6 with the old
+noise synth. That 1.4 dB is the drum sound's transients, not the level rule: the fader
+that places the chain 6 dB into the limiter ends up 1.4 dB lower for the peakier drums.
+
+An earlier draft of this entry, and of KNOWN_ISSUES 84, blamed a 2.3 dB loss on the level
+rule and compared a new-drum render against an old-drum render made by a different build.
+Both were wrong; the numbers above replace them.
 
 6 new tests (461 total, 42 suites).
 
@@ -37,9 +46,10 @@ one.
 Measured on the same 8-bar groove: the drum stem's spectral centroid is 3069 Hz against
 the old noise synth's 5557 Hz (median of the sounding windows), so the drums now have
 body under the noise instead of being a bright wash. Master peak -1.0 dBFS, 0 clipped
-samples, 407 notes, 8 voices at the peak. The master RMS is 2.3 dB lower than with the
-old drums (-20.9 against -18.6 dBFS), because a hit has a much higher peak-to-RMS ratio
-and the drum level is still matched by RMS; that rule is now KNOWN_ISSUES 84.
+samples, 407 notes, 8 voices at the peak. The master RMS came out lower than with the
+old drums in this build (-20.9 against -18.6 dBFS), which was first blamed on the level
+rule; the next entry corrects that, and the drum sound itself was given more body
+(decay 0.16 s to 0.25 s) so a hit has some weight under its transient.
 
 1 new test (455 total, 41 suites): the percussive preset measured on five pads.
 

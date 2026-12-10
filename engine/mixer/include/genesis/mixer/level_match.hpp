@@ -16,8 +16,10 @@ namespace genesis::mixer {
 struct PartLevelTargets {
     // The part's RMS as a fraction of the reference's RMS.
     double rms_ratio = 0.55;
-    // The part's peak as a multiple of the reference's peak.
-    double peak_ratio = 1.5;
+    // A guard, not a level shaper: the part may peak this many times above the
+    // reference's peak before its transients are considered to be taking the ceiling.
+    // 4.0 is 12 dB, which a drum part's transients reach and a sustained part's never do.
+    double peak_ratio = 4.0;
     double min_factor = 0.05;
     double max_factor = 8.0;
 };

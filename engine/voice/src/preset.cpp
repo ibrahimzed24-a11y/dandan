@@ -218,9 +218,9 @@ VoicePreset make_perc() {
     settings.voice.stack.noise_level = 0.55;
     settings.voice.stack.drift_cents = 0.0;
     settings.voice.amp_envelope.attack_s = 0.0005;
-    settings.voice.amp_envelope.decay_s = 0.16;
+    settings.voice.amp_envelope.decay_s = 0.25;
     settings.voice.amp_envelope.sustain = 0.0;
-    settings.voice.amp_envelope.release_s = 0.05;
+    settings.voice.amp_envelope.release_s = 0.06;
     settings.voice.filter_envelope.attack_s = 0.0005;
     settings.voice.filter_envelope.decay_s = 0.05;
     settings.voice.filter_envelope.sustain = 0.0;
