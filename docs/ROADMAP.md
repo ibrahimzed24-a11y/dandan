@@ -86,10 +86,15 @@ surface are not.
 
 ## Immediate next steps
 
-1. Rhythm engine with Euclidean and polyrhythmic lanes, plus tests that prove
-   step counts, accents and probability.
-2. Arpeggiator driven by the harmony engine's voicings.
-3. Bassline engine reading chord roots from the harmony spans.
-4. Musical Intelligence Layer: one shared context object, engine queries, and
-   integration tests that prove melody notes agree with the active chord.
-5. A tempo map in the scheduler so a piece can change tempo at a bar.
+Done and no longer next: the rhythm engine, the arpeggiator on the harmony
+voicings, the bassline on the chord roots, the shared context with the melody
+referee and the bassline density, and the scheduler's tempo map (exact per tick,
+see `docs/KNOWN_ISSUES.md` item 7 for what a tempo map still is not).
+
+1. The melody taking its register window from the context (`register_for()`),
+   with a test that the notes stay inside the window the context handed out.
+2. The arpeggiator's gate and the drums' density resolved through the context,
+   so the three generators that still guess stop guessing.
+3. Smooth tempo ramps in the scheduler, so a tempo change can be a curve
+   between two points rather than a step at a tick.
+4. Phase 4: evolution, which the pattern model's lock flag already anticipates.
