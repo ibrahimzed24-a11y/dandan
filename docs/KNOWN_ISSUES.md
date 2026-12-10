@@ -560,3 +560,10 @@ as working elsewhere in the repository.
     the reason a lift can add a note to a bar with zero tension. Making it exactly local
     would need the generator to draw unconditionally and compare, which would change every
     existing pattern, so it is left named rather than fixed.
+
+91. **The studio-quality standard is written down and mostly unproven.** `docs/MASTER_SOP.md`
+    records the owner's professional audio requirement and splits it into gates: what this
+    repository can prove with tests and numbers, what needs a Mac with Xcode, and what needs
+    licensed content or a person listening. Almost none of the sound gates are closed. The
+    effects, filters, library and metering gaps it lists are real gaps, not a plan dressed as
+    progress, and no part of that document claims otherwise.

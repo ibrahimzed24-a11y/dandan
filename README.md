@@ -98,8 +98,10 @@ AU and CLAP targets need macOS with Xcode and are not started.
 
 494 automated tests across 43 suites, 0 failures. Clean under
 AddressSanitizer + UndefinedBehaviorSanitizer with leak detection. See
-`docs/QA.md` for the test inventory and `docs/KNOWN_ISSUES.md` for what is
-deliberately unfinished.
+`docs/QA.md` for the test inventory, `docs/KNOWN_ISSUES.md` for what is
+deliberately unfinished, and `docs/MASTER_SOP.md` for the professional
+studio-quality standard the product is held to and which of its gates can be
+proved here.
 
 ## Build
 
