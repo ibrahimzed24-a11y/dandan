@@ -67,6 +67,7 @@ AU and CLAP targets need macOS with Xcode and are not started.
 | Drum machine (multi-channel step grid, Euclidean and polyrhythm generation, ghosts, accents, ratchets, fills, mute/solo, MIDI export) | Implemented, tested; no sample playback |
 | Bassline engine (ten types, chord-tone targeting, passing notes, octave range, rests, motifs with mutation, swing, per-slot locks) | Implemented, tested; no glide or bass presets |
 | Drum styles (the ten the specification names, as drum-machine parameters) | Implemented, tested; they set the numbers, not a sample kit |
+| DSP: biquad filters for the equaliser (peak, shelves, high and low pass, cascades) | Implemented, tested on rendered audio; the rest of the effects rack is not built |
 | Full groove generator (drums, bass and arpeggio over one key, progression, grid and swing; per-layer seeds; lock a layer and regenerate the rest; reproducible mutation) | Implemented, tested |
 | Sampler (mono sample, root note, interval playback, loop, ADSR, WAV read) | Implemented, tested, allocation-free render loop |
 | Standalone Studio (iPlug2) | Not started — needs macOS + Xcode |
@@ -89,7 +90,7 @@ AU and CLAP targets need macOS with Xcode and are not started.
 * Not a finished product: `docs/KNOWN_ISSUES.md` lists every known gap, including
   the parts of each engine that are deliberately unfinished.
 
-312 automated tests across 29 suites, 0 failures. Clean under
+317 automated tests across 30 suites, 0 failures. Clean under
 AddressSanitizer + UndefinedBehaviorSanitizer with leak detection. See
 `docs/QA.md` for the test inventory and `docs/KNOWN_ISSUES.md` for what is
 deliberately unfinished.
@@ -136,6 +137,7 @@ engine/midi_input/    live MIDI normaliser with stuck-note protection
 engine/mixer/         mixer channels, buses, inserts, sends and routing checks
 engine/drums/         multi-channel drum sequencer and generator
 engine/groove/        coordinated drums, bass and arpeggio generation
+engine/dsp/           audio DSP primitives (biquad EQ filters first)
 engine/profiles/      style profiles as generation parameters
 engine/project/       JSON, project file, generation orchestration
 apps/demo/            command line driver (no UI)

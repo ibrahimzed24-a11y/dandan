@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.18.0 — the first DSP: biquad filters
+
+Added:
+
+* `engine/dsp`: RBJ biquad filters in transposed direct form II, with peak, low
+  shelf, high shelf, high pass and low pass, plus a cascade for steeper slopes.
+  Coefficients are computed off the sample path; `process()` is four multiplies
+  and no branches.
+* `magnitude_db()` answers from the coefficients, and the tests check that answer
+  against a rendered sine: 6 dB measured at the peak centre, -3 dB on a high-pass
+  corner, -24 dB and -48 dB two octaves above a low-pass corner for two and four
+  poles.
+* `docs/MIXER_DSP_SPEC.md`: his mixer, routing and DSP specification, recorded
+  unedited.
+* Tests: 5 new tests (317 total, 30 suites).
+
 ## 0.17.2 — the drum pattern is part of the project
 
 Changed:
