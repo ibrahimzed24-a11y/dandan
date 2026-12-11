@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.19.36 — The first SOP gates are measured, not asserted
+
+New `quality` suite, which takes the measurements `docs/MASTER_SOP.md` asks for and puts
+numbers on them: oscillator aliasing as the worst non-harmonic bin across four pitches (1, 5,
+8 and 12 kHz) and three sample rates (44.1, 48 and 96 kHz), the filter staying finite and
+bounded at each rate with resonance at its limit and a step input, and a silent sequence
+rendering digital silence.
+
+Measured: the worst non-harmonic energy across those cases is -108.7 dB relative to the
+fundamental, which is below the floor of the measurement itself, so the band-limited table
+has no folding energy to find at these pitches and the test pins that it has not started to
+alias. The filter stays finite and below a peak of 50 at every rate and cutoff tested. A
+render with no events is exactly zero, not merely quiet.
+
+3 new tests (507 total, 44 suites). The SOP's gate table now has a number behind its
+aliasing and stability rows.
+
 ## 0.19.35 — The audio render follows the tempo map, so a ramp is heard
 
 `voice::render_sequence` takes a tempo map as well as the sequence's single bpm: every event

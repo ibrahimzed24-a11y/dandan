@@ -178,7 +178,7 @@ server can supply.
 
 | Gate | Where it can be proved | State today |
 | --- | --- | --- |
-| Aliasing measured and bounded at the highest playable pitch | Prove here | Partly: the oscillator suite measures aliasing and there is a calibration test (A4 renders at 440.00 Hz). No broadband aliasing figure across the range yet. |
+| Aliasing measured and bounded at the highest playable pitch | Prove here | Measured: the `quality` suite scans every non-harmonic bin at 1, 5, 8 and 12 kHz across 44.1, 48 and 96 kHz and finds the worst at -108.7 dB relative to the fundamental, below the measurement's own floor. The table is band-limited, so there is no folding energy to find at those pitches. |
 | Interpolation and resampling quality | Prove here | Not built beyond the wavetable's own interpolation. |
 | Oversampling where needed | Prove here | Not built. |
 | Filter behaviour: slopes, resonance, self-oscillation, stability at 44.1/48/96 kHz | Prove here | Partly: the filter suite measures response and stability at one rate. No sweep across rates, no self-oscillation test. |
@@ -237,8 +237,8 @@ server can supply.
 
 | Gate | Where it can be proved | State today |
 | --- | --- | --- |
-| Clipping, noise, distortion, stability | Prove here | Partly: peak and RMS are printed per render, ASan and UBSan run clean, and the limiter is tested. No noise floor or THD measurement per engine. |
-| Aliasing | Prove here | Partly, see 2.2. |
+| Clipping, noise, distortion, stability | Prove here | Partly: peak and RMS are printed per render, ASan and UBSan run clean, the limiter is tested, the `quality` suite proves a silent render is exactly zero, and filter stability is measured across three rates. Still missing: a THD measurement per engine. |
+| Aliasing | Prove here | Measured, see 2.2: -108.7 dB worst case across four pitches and three sample rates. |
 | Rendering across sample rates and buffer sizes | Prove here | Not done as a matrix. Renders are 48 kHz; the scheduler is tested at 44.1 and 22.05 kHz block sizes. |
 | Latency measurement | Prove here | Partly: the scheduler places events within one sample of the map; no round-trip latency figure exists because there is no device I/O. |
 | Listening tests on professional reference material | Needs a person | Not done. Every preset and balance judgement so far is arithmetic, and the docs say so. |

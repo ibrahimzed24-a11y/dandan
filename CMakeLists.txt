@@ -150,6 +150,6 @@ target_link_libraries(genesis_make_golden PRIVATE genesis_core)
 
 enable_testing()
 add_test(NAME all COMMAND genesis_tests)
-foreach(suite rng theory pattern json project sequence scheduler writer rt tempo_map generators rhythm arpeggiator bassline engines intelligence evolution modulation instrument sampler midi_input mixer plugins profiles session drums groove dsp oscillator voice filter mod_matrix voice_engine polyphony presets voice_render arpeggiator_steps arrangement kit ab milestone level_match musical_context)
+foreach(suite rng theory pattern json project sequence scheduler writer rt tempo_map generators rhythm arpeggiator bassline engines intelligence evolution modulation instrument sampler midi_input mixer plugins profiles session drums groove dsp oscillator voice filter mod_matrix voice_engine polyphony presets voice_render arpeggiator_steps arrangement kit ab milestone level_match musical_context quality)
     add_test(NAME ${suite} COMMAND genesis_tests ${suite})
 endforeach()
