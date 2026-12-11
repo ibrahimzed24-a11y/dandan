@@ -16,6 +16,10 @@ function createWindow() {
     backgroundColor: '#5F6F94',
     title: 'Dandan',
     show: false,
+    // The faceplate is 1440 wide and a CI runner's screen is 1024, so macOS would
+    // clamp the window and the capture would come back clipped. This lets the window
+    // exist at its real size even when the display is smaller.
+    enableLargerThanScreen: process.platform === 'darwin',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
