@@ -3,6 +3,10 @@ on:
   workflow_dispatch:
 jobs:
   ping:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-13, macos-14, macos-15, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
-      - run: echo "runner alive on $(uname -a)"
+      - run: echo "alive on ${{ matrix.os }} $(uname -a)"
