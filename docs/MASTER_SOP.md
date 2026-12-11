@@ -194,8 +194,8 @@ server can supply.
 | --- | --- | --- |
 | Each effect is real DSP with measured behaviour | Prove here | Partly, and more than the SOP's list assumes: `engine/dsp` holds a stereo and ping-pong delay, one reverb built from a delay network, a compressor, a gate, a peak limiter, a clipper, a biquad EQ with cascaded sections, chorus/flanger, phaser, tremolo, saturation, a bitcrusher and a mid/side stereo width, each with tests in the dsp suite. Missing entirely: multiband compressor, expander, true-peak limiter, plate/spring/shimmer reverbs, tape and analog-style delay variants, frequency shifting, granular FX, transient shaping, imaging beyond width, and LUFS metering. |
 | Parameters, presets, automation, bypass, wet/dry, gain staging, state recall | Prove here | Partly: the mixer's inserts have bypass, wet/dry and state recall, and the dsp processors take settings structs with tests. Automation covers the parameters the mixer exposes, not every effect parameter. |
-| True-peak limiting measured against the oversampled definition | Prove here | Not built. The limiter is a peak limiter. |
-| Loudness measurement (LUFS) and mastering metering | Prove here | Not built. Renders print peak and RMS, not LUFS. |
+| True-peak limiting measured against the oversampled definition | Prove here | Measurement built, limiter not. `dsp::true_peak()` reconstructs the waveform at 4x and reports dBTP; on the 16-bar piece the master reads -0.5 dBTP against a -1.0 dBFS sample peak, so the limiter lets half a dB through between samples. A true-peak limiter does not exist yet. |
+| Loudness measurement (LUFS) and mastering metering | Prove here | Built: `dsp::LoudnessMeter` implements BS.1770 with the standard's 48 kHz coefficients and gating, and every render prints integrated LUFS. Measured 0.22 LU low against the standard's reference value, 48 kHz only. |
 
 ### 2.4 Filters
 

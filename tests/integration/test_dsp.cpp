@@ -6,6 +6,7 @@
 #include "genesis/dsp/delay.hpp"
 #include "genesis/dsp/dynamics.hpp"
 #include "genesis/dsp/loudness.hpp"
+#include "genesis/dsp/true_peak.hpp"
 #include "genesis/dsp/effects.hpp"
 #include "harness.hpp"
 
@@ -827,4 +828,41 @@ TEST(dsp, a_silent_buffer_reads_no_loudness_at_all) {
     meter.process(silence.data(), silence.data(), silence.size());
     CHECK(meter.blocks() > 0);
     CHECK(meter.integrated_lufs() < -70.0);   // gated out, not reported as a number
+}
+
+// ---- true peak ----
+
+TEST(dsp, true_peak_sees_what_the_samples_hide) {
+    // A sine at a quarter of the sample rate, offset by 45 degrees, lands on +-0.7071 at
+    // every sample but reaches full scale between them. The sample peak is -3.01 dBFS and
+    // the true peak is 0 dBFS, which is the case a sample peak meter cannot see.
+    const std::size_t frames = 4800;
+    std::vector<double> signal(frames, 0.0);
+    for (std::size_t i = 0; i < frames; ++i) {
+        signal[i] = std::sin(6.283185307179586 * 0.25 * static_cast<double>(i) + 0.7853981633974483);
+    }
+    const genesis::dsp::TruePeakReading reading = genesis::dsp::true_peak(signal.data(), signal.data(), frames);
+    CHECK_NEAR(genesis::dsp::db_from_linear(reading.sample_peak), -3.01, 0.05);
+    CHECK_NEAR(genesis::dsp::db_from_linear(reading.true_peak), 0.0, 0.3);
+    CHECK(reading.overshoot_db() > 2.5);   // the meter reports the overshoot it found
+}
+
+TEST(dsp, true_peak_of_a_quiet_sine_is_its_own_amplitude) {
+    // A sine whose peaks land on samples has nothing between them: the two readings agree.
+    const std::size_t frames = 4800;
+    std::vector<double> signal(frames, 0.0);
+    for (std::size_t i = 0; i < frames; ++i) {
+        signal[i] = 0.5 * std::sin(6.283185307179586 * 0.125 * static_cast<double>(i));
+    }
+    const genesis::dsp::TruePeakReading reading = genesis::dsp::true_peak(signal.data(), signal.data(), frames);
+    CHECK_NEAR(reading.sample_peak, 0.5, 1e-9);
+    CHECK_NEAR(reading.true_peak, 0.5, 0.005);
+    CHECK(std::abs(reading.overshoot_db()) < 0.05);
+}
+
+TEST(dsp, true_peak_of_silence_is_zero) {
+    std::vector<double> silence(480, 0.0);
+    const genesis::dsp::TruePeakReading reading = genesis::dsp::true_peak(silence.data(), silence.data(), silence.size());
+    CHECK_NEAR(reading.sample_peak, 0.0, 1e-12);
+    CHECK_NEAR(reading.true_peak, 0.0, 1e-12);
 }

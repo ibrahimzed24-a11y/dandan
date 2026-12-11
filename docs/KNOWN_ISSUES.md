@@ -579,5 +579,8 @@ as working elsewhere in the repository.
     reference reads 0.0, so absolute readings carry that offset; it is pinned in a test
     rather than tuned away with a fudge factor. Other sample rates are refused outright
     because the coefficients are only the 48 kHz set, so a 44.1 kHz render cannot be
-    measured yet. What is not verified: agreement with a reference implementation on real
-    programme material, and true-peak measurement, which does not exist at all.
+    measured yet. True peak is measured now (`dsp::true_peak`, 4x windowed-sinc
+    reconstruction), and it shows the master at -0.5 dBTP against a -1.0 dBFS sample peak,
+    which is exactly the overshoot a sample-peak limiter leaves behind. What is not
+    verified: agreement with a reference implementation on real programme material, and the
+    true-peak limiter itself, which does not exist.

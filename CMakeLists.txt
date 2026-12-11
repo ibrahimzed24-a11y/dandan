@@ -60,6 +60,7 @@ add_library(genesis_core STATIC
     engine/dsp/src/effects.cpp
     engine/dsp/src/chain.cpp
     engine/dsp/src/loudness.cpp
+    engine/dsp/src/true_peak.cpp
     engine/oscillator/src/wavetable.cpp
     engine/oscillator/src/oscillator.cpp
     engine/voice/src/envelope.cpp

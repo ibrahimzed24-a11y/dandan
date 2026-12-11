@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.19.38 — True peak, and the master is half a dB over its ceiling
+
+`dsp::true_peak()` measures the peak of the reconstructed waveform by windowed-sinc
+interpolation at four points per sample interval, which is the 4x oversampling BS.1770-4
+asks for, and reports the sample peak, the true peak and the overshoot between them.
+`genesis_render` prints dBTP next to dBFS for every master.
+
+Measured: a sine at a quarter of the sample rate offset by 45 degrees sits at -3.01 dBFS on
+every sample and reaches 0.0 dBTP, which is the overshoot a sample meter cannot see; a sine
+whose peaks land on samples reads the same either way. On the 16-bar piece the master's
+sample peak is -1.0 dBFS and its true peak is -0.5 dBTP, so the limiter holds the samples
+and lets half a dB through between them. That is now measured rather than assumed, and it is
+in KNOWN_ISSUES as the reason a true-peak limiter is still missing.
+
+3 new tests (513 total, 44 suites).
+
 ## 0.19.37 — Loudness metering to BS.1770, and it shows up in every render
 
 `dsp::LoudnessMeter` measures loudness the way broadcasters and mastering rooms do: the
