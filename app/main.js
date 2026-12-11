@@ -1,0 +1,76 @@
+// Dandan desktop shell. One window, the renderer does the work, the main process
+// only owns the window and the two things a browser page cannot do: write a WAV to
+// the disk where the user chose, and hand back the path.
+const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+
+let win = null;
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1440,
+    height: 1030,
+    minWidth: 1180,
+    minHeight: 820,
+    backgroundColor: '#5F6F94',
+    title: 'Dandan',
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  win.once('ready-to-show', () => win.show());
+  win.loadFile(path.join(__dirname, 'src', 'index.html'));
+}
+
+ipcMain.handle('save-wav', async (event, { suggestedName, bytes }) => {
+  const { canceled, filePath } = await dialog.showSaveDialog(win, {
+    title: 'Export WAV',
+    defaultPath: suggestedName || 'dandan.wav',
+    filters: [{ name: 'WAV audio', extensions: ['wav'] }]
+  });
+  if (canceled || !filePath) return { saved: false };
+  await fs.writeFile(filePath, Buffer.from(bytes));
+  const stat = await fs.stat(filePath);
+  return { saved: true, path: filePath, size: stat.size };
+});
+
+// A headless screenshot mode, so the build can be looked at without a person at the
+// keyboard. It renders the real window and writes the PNG it captured.
+ipcMain.handle('capture', async () => {
+  const image = await win.webContents.capturePage();
+  const out = process.env.DANDAN_CAPTURE || path.join(app.getPath('pictures'), 'dandan.png');
+  await fs.writeFile(out, image.toPNG());
+  return out;
+});
+
+app.whenReady().then(async () => {
+  createWindow();
+  if (process.env.DANDAN_EXPORT_TEST) {
+    win.webContents.once('did-finish-load', async () => {
+      const result = await win.webContents.executeJavaScript('window.dandanSelfTest()');
+      await fs.writeFile(process.env.DANDAN_EXPORT_TEST, Buffer.from(result.bytes));
+      const stat = await fs.stat(process.env.DANDAN_EXPORT_TEST);
+      console.log('SELFTEST', JSON.stringify({ ...result.info, path: process.env.DANDAN_EXPORT_TEST, size: stat.size }));
+      app.quit();
+    });
+  }
+  if (process.env.DANDAN_CAPTURE) {
+    win.webContents.once('did-finish-load', async () => {
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+      const image = await win.webContents.capturePage();
+      await fs.writeFile(process.env.DANDAN_CAPTURE, image.toPNG());
+      app.quit();
+    });
+  }
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});

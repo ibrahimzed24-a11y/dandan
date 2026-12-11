@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Dandan</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="unit">
+    <div class="unit-title">
+      <button class="arrow" id="prev-preset" title="Previous preset">&#10094;</button>
+      <span id="preset-name">Default settings</span>
+      <button class="arrow" id="next-preset" title="Next preset">&#10095;</button>
+    </div>
+
+    <div class="bezel">
+      <div class="face">
+        <!-- spectrum -->
+        <div class="spectrum">
+          <canvas id="spectrum" width="1760" height="330"></canvas>
+        </div>
+
+        <!-- toggle row -->
+        <div class="toggles">
+          <div class="toggle-group">
+            <div class="pill" data-pair="density"><span class="side">thick</span><span class="side on">punch</span></div>
+            <div class="sm"><button class="sm-btn" data-solo="bass">S</button><button class="sm-btn" data-mute="bass">M</button></div>
+          </div>
+          <div class="toggle-group">
+            <div class="pill" data-pair="drive"><span class="side">gentle</span><span class="side on">warm</span></div>
+            <div class="sm"><button class="sm-btn" data-solo="melody">S</button><button class="sm-btn" data-mute="melody">M</button></div>
+          </div>
+          <div class="toggle-group">
+            <div class="pill" data-pair="order"><span class="side">flipped</span><span class="side on">direct</span></div>
+            <div class="sm"><button class="sm-btn" data-solo="drums">S</button><button class="sm-btn" data-mute="drums">M</button></div>
+          </div>
+          <div class="toggle-group">
+            <div class="pill" data-pair="lift"><span class="side">excite</span><span class="side on">smooth</span></div>
+            <div class="sm"><button class="sm-btn" data-solo="hats">S</button><button class="sm-btn" data-mute="hats">M</button></div>
+          </div>
+        </div>
+
+        <!-- main row -->
+        <div class="mainrow">
+          <!-- input fader -->
+          <div class="fader-block">
+            <div class="fader">
+              <div class="fader-scale">
+                <span>- 0</span><span>- 8</span><span>- 16</span><span>- 24</span><span>- 32</span><span>- 40</span><span>- 48</span><span>- 56</span>
+              </div>
+              <div class="fader-rail" id="in-rail">
+                <div class="fader-fill" id="in-fill"></div>
+                <div class="fader-cap" id="in-cap"><span id="in-value">-0,7 Db</span></div>
+              </div>
+            </div>
+            <div class="fader-label">in</div>
+          </div>
+
+          <!-- mid/side switch -->
+          <div class="midside">
+            <div class="ms-item"><span class="ms-dot" data-ms="mid"></span><span class="ms-label">MID</span></div>
+            <div class="ms-line"></div>
+            <div class="ms-item"><span class="ms-dot" data-ms="side"></span><span class="ms-label">SIDE</span></div>
+            <div class="ms-line"></div>
+            <div class="ms-item"><span class="ms-dot" data-ms="stereo"></span><span class="ms-label">STEREO</span></div>
+            <div class="ms-line"></div>
+            <div class="ms-item"><span class="ms-dot on" data-ms="ms"></span><span class="ms-label">M + S</span></div>
+          </div>
+
+          <!-- big knob -->
+          <div class="bigknob-wrap">
+            <svg class="bigknob" viewBox="0 0 420 420" id="big-knob">
+              <defs>
+                <radialGradient id="knobFace" cx="38%" cy="32%" r="78%">
+                  <stop offset="0%" stop-color="#4a4a4f"/>
+                  <stop offset="45%" stop-color="#2b2b2f"/>
+                  <stop offset="100%" stop-color="#151517"/>
+                </radialGradient>
+                <linearGradient id="arcRed" x1="0" y1="1" x2="1" y2="0">
+                  <stop offset="0%" stop-color="#8d2f3f"/><stop offset="55%" stop-color="#e0354f"/><stop offset="100%" stop-color="#f2596a"/>
+                </linearGradient>
+                <linearGradient id="arcBlue" x1="1" y1="1" x2="0" y2="0">
+                  <stop offset="0%" stop-color="#2f6f8d"/><stop offset="55%" stop-color="#2f8fc8"/><stop offset="100%" stop-color="#4fb6e8"/>
+                </linearGradient>
+                <linearGradient id="arcOrange" x1="0" y1="1" x2="1" y2="0">
+                  <stop offset="0%" stop-color="#8d5a2f"/><stop offset="100%" stop-color="#e0954f"/>
+                </linearGradient>
+              </defs>
+              <circle cx="210" cy="210" r="188" fill="#141416"/>
+              <path id="arc-left" d="" stroke="url(#arcRed)" stroke-width="16" fill="none" stroke-linecap="round"/>
+              <path id="arc-right" d="" stroke="url(#arcBlue)" stroke-width="16" fill="none" stroke-linecap="round"/>
+              <path id="arc-bottom" d="" stroke="url(#arcOrange)" stroke-width="10" fill="none" stroke-linecap="round"/>
+              <circle cx="210" cy="210" r="150" fill="url(#knobFace)" stroke="#0c0c0e" stroke-width="2"/>
+              <circle cx="210" cy="210" r="150" fill="none" stroke="#5a5a60" stroke-width="1" opacity="0.5"/>
+              <path d="M 130 148 A 96 96 0 0 1 290 148" stroke="#6a6a70" stroke-width="5" fill="none" stroke-linecap="round" opacity="0.55"/>
+              <g id="knob-pointer"><rect x="204" y="66" width="12" height="34" rx="6" fill="#8f5ad8"/></g>
+            </svg>
+            <div class="bigknob-readout"><span id="bpm-readout">124</span><small>bpm</small></div>
+          </div>
+
+          <!-- right buttons -->
+          <div class="side-buttons">
+            <button class="round-btn" id="fx-only"><span>FX</span><small>ONLY</small></button>
+            <button class="round-btn" id="gain-mgmt"><span>GAIN</span><small>MGMT</small></button>
+          </div>
+
+          <!-- output meter -->
+          <div class="fader-block out">
+            <div class="fader">
+              <div class="fader-scale">
+                <span>0 -</span><span>8 -</span><span>16 -</span><span>24 -</span><span>32 -</span><span>40 -</span><span>48 -</span><span>56 -</span>
+              </div>
+              <div class="meter-rail">
+                <div class="meter-red"></div>
+                <div class="meter-fill" id="out-fill"></div>
+                <div class="meter-cap"><span id="out-value">24 Db</span></div>
+              </div>
+            </div>
+            <div class="fader-label">out</div>
+          </div>
+        </div>
+
+        <!-- bottom row -->
+        <div class="bottomrow">
+          <div class="power">
+            <span class="power-label on">ON</span>
+            <button class="power-switch" id="power"><i></i></button>
+            <span class="power-label">OFF</span>
+          </div>
+
+          <div class="knob-block">
+            <svg class="smallknob" viewBox="0 0 200 200" id="knob-lp" data-knob="lp">
+              <g class="ticks"></g>
+              <circle cx="100" cy="100" r="62" fill="url(#knobFace)" stroke="#0c0c0e" stroke-width="2"/>
+              <circle cx="100" cy="100" r="62" fill="none" stroke="#5a5a60" stroke-width="1" opacity="0.4"/>
+              <text x="100" y="96" class="knob-value">1200</text>
+              <text x="100" y="122" class="knob-unit">Hz</text>
+            </svg>
+            <div class="knob-label">Low-pass</div>
+          </div>
+
+          <div class="knob-block">
+            <svg class="smallknob" viewBox="0 0 200 200" id="knob-hp" data-knob="hp">
+              <g class="ticks"></g>
+              <circle cx="100" cy="100" r="62" fill="url(#knobFace)" stroke="#0c0c0e" stroke-width="2"/>
+              <circle cx="100" cy="100" r="62" fill="none" stroke="#5a5a60" stroke-width="1" opacity="0.4"/>
+              <text x="100" y="96" class="knob-value">25</text>
+              <text x="100" y="122" class="knob-unit">Hz</text>
+            </svg>
+            <div class="knob-label">High-pass</div>
+          </div>
+
+          <div class="knob-block">
+            <svg class="smallknob" viewBox="0 0 200 200" id="knob-sat" data-knob="sat">
+              <g class="ticks"></g>
+              <circle cx="100" cy="100" r="62" fill="url(#knobFace)" stroke="#0c0c0e" stroke-width="2"/>
+              <circle cx="100" cy="100" r="62" fill="none" stroke="#5a5a60" stroke-width="1" opacity="0.4"/>
+              <text x="100" y="96" class="knob-value">33</text>
+              <text x="100" y="122" class="knob-unit">Hz</text>
+            </svg>
+            <div class="knob-label">Saturation</div>
+          </div>
+
+          <div class="char-switch">
+            <span class="char-label on" data-char="tape">TAPE</span>
+            <span class="char-label" data-char="tube">TUBE</span>
+            <span class="char-label" data-char="transfo">TRANSFO</span>
+            <div class="char-track"><i id="char-dot"></i></div>
+          </div>
+        </div>
+
+        <!-- data strip: key, scale, seed, transport -->
+        <div class="datastrip">
+          <div class="readout" id="ro-key"><span class="ro-label">key</span><span class="ro-value" id="key-value">A</span><button class="ro-step" data-step="key" data-dir="1">&#9650;</button><button class="ro-step" data-step="key" data-dir="-1">&#9660;</button></div>
+          <div class="readout" id="ro-scale"><span class="ro-label">scale</span><span class="ro-value" id="scale-value">natural minor</span><button class="ro-step" data-step="scale" data-dir="1">&#9650;</button><button class="ro-step" data-step="scale" data-dir="-1">&#9660;</button></div>
+          <div class="readout" id="ro-seed"><span class="ro-label">seed</span><span class="ro-value" id="seed-value">20261210</span><button class="ro-step" data-step="seed" data-dir="1">&#9650;</button><button class="ro-step" data-step="seed" data-dir="-1">&#9660;</button></div>
+          <button class="hw-btn" id="generate">Generate</button>
+          <button class="hw-btn" id="play">Play</button>
+          <button class="hw-btn" id="stop">Stop</button>
+          <button class="hw-btn" id="export">Export WAV</button>
+          <div class="readout wide" id="ro-status"><span class="ro-label">status</span><span class="ro-value" id="status-value">ready</span></div>
+        </div>
+
+        <div class="makerline">
+          <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M12 2 L14 9 L21 12 L14 15 L12 22 L10 15 L3 12 L10 9 Z" fill="currentColor" opacity="0.55"/></svg>
+          <span>D A N D A N &nbsp; B Y &nbsp; G E N E S I S</span>
+          <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M12 2 L14 9 L21 12 L14 15 L12 22 L10 15 L3 12 L10 9 Z" fill="currentColor" opacity="0.55"/></svg>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

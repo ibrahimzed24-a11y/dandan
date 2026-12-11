@@ -1,0 +1,26 @@
+{
+  "name": "dandan",
+  "productName": "Dandan",
+  "version": "0.1.0",
+  "description": "Dandan (GENESIS) generative music engine",
+  "main": "main.js",
+  "author": "Ibrahim Zid",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist:mac": "electron-builder --mac zip --x64"
+  },
+  "build": {
+    "appId": "com.dandan.genesis",
+    "productName": "Dandan",
+    "directories": { "output": "dist" },
+    "files": ["main.js", "src/**/*", "assets/**/*", "package.json"],
+    "mac": {
+      "target": [{ "target": "zip", "arch": ["x64"] }],
+      "category": "public.app-category.music",
+      "identity": null
+    }
+  },
+  "devDependencies": { "electron": "^33.2.0", "electron-builder": "^25.1.8" }
+}
