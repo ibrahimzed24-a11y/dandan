@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.20.0 — There is a desktop app, and it makes a file on a Mac
+
+The engine now ships with the first version of Dandan as a desktop app: one window, pick a
+key and a scale, set a tempo and a seed, generate, play, export a WAV. Electron shell, the
+engine compiled to JavaScript, no server, no network, no paid dependency. The source is in
+`app/`.
+
+Proven on a real macOS machine, not assumed: a macOS runner checked out the repo, ran the
+app, and the app generated 191 events over 16.1 seconds at a peak of -1.00 dBFS and wrote a
+3,088,148-byte WAV (RIFF, 16-bit stereo, 48 kHz) that `afinfo` accepted. The same run built
+`Dandan-0.1.0.dmg` (102,975,336 bytes) and the app captured its own window at 1440x1030 in
+that run, which is the picture the release points at.
+
+Published as release v0.1.0: the dmg and the zip. The build is unsigned Intel x64, so macOS
+refuses the first double-click and the app has to be opened from the right-click menu or
+with `xattr -dr com.apple.quarantine`.
+
+What this is not: notarized, not a universal binary, not tested on his machine, and not a
+plugin. `docs/KNOWN_ISSUES.md` item 93 lists what that leaves open.
+
+No engine test changed. 514 tests, 44 suites.
+
 ## 0.19.39 — The instrument's distortion is a number now
 
 The `quality` suite measures total harmonic distortion of the built-in voice on a steady

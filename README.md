@@ -8,6 +8,18 @@ device. Those are clients of this library, per the blueprint's architecture rule
 
 Built and verified on Linux x86_64 with GCC 11.4 and CMake 3.22.
 
+
+## The app
+
+`app/` is the first version of Dandan as a desktop app: one window, pick a key and a scale,
+set a tempo and a seed, generate, play, export a WAV. Download the installer from the
+releases page (`Dandan-0.1.0.dmg`, unsigned Intel x64; macOS refuses the first double-click,
+so open it from the right-click menu or run `xattr -dr com.apple.quarantine` on the app).
+
+`npm ci && npm start` in `app/` runs it from source. `.github/workflows/macos-dmg.yml`
+builds the dmg on a macOS runner and, before building, launches the app there and makes it
+export a WAV, which is the evidence that the packaged thing works.
+
 ## Direction
 
 The product moved from a MIDI generator to a generative music production and

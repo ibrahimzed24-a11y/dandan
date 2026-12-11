@@ -584,3 +584,15 @@ as working elsewhere in the repository.
     which is exactly the overshoot a sample-peak limiter leaves behind. What is not
     verified: agreement with a reference implementation on real programme material, and the
     true-peak limiter itself, which does not exist.
+
+93. **The desktop app is unsigned, Intel-only, and was proved on a runner, not on his Mac.**
+    `app/` builds `Dandan-0.1.0.dmg` with electron-builder and the macOS workflow in
+    `.github/workflows/macos-dmg.yml` builds it on a macOS runner, launches the app there,
+    exports a WAV and screenshots the window. That is real evidence that the app opens,
+    generates and writes a file on macOS. What it does not prove: that the dmg opens on his
+    particular MacBook, that the audio he hears matches what the export contains (the app
+    plays through WebAudio, and nothing compares the two), that Gatekeeper's first-run
+    refusal is handled gracefully, or that the 1440-wide window is comfortable on his
+    screen. The build is x64 only and unsigned; Apple silicon would run it under Rosetta.
+    There is also no device selection, no MIDI in, and the export path is whatever the save
+    dialog returns.
