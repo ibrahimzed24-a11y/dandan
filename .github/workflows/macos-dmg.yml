@@ -1,7 +1,12 @@
 name: macos-dmg
 
 # The dmg can only be built with hdiutil, and the app can only be proved to launch on a
-# Mac, so both happen on an Intel macOS runner and the evidence is kept as artifacts.
+# Mac, so both happen on a macOS runner and the evidence is kept as artifacts.
+#
+# The runner is arm64 (macos-14) because the Intel pool (macos-13) queues for a very long
+# time. electron-builder cross-builds the x64 app from an arm64 host without running it;
+# the app itself is launched here on the host arch to prove it opens, generates, plays
+# and exports. The dmg in the artifact is Intel x64.
 on:
   workflow_dispatch:
   push:
@@ -11,7 +16,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-13
+    runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
 
@@ -23,27 +28,32 @@ jobs:
         working-directory: app
         run: npm ci --no-audit --no-fund
 
-      - name: Build the unsigned dmg and zip
-        working-directory: app
-        run: npx electron-builder --mac dmg zip --x64 --publish never
-
-      - name: Generate and export a WAV from the app itself
+      - name: Prove the app opens, generates and exports on a real Mac
         working-directory: app
         run: |
-          mkdir -p "$RUNNER_TEMP/evidence"
-          DANDAN_EXPORT_TEST="$RUNNER_TEMP/evidence/dandan-export.wav" ./node_modules/.bin/electron . --no-sandbox | tee "$RUNNER_TEMP/evidence/selftest.log"
-          ls -la "$RUNNER_TEMP/evidence"
+          mkdir -p evidence
+          DANDAN_EXPORT_TEST="$PWD/evidence/dandan-export.wav" ./node_modules/.bin/electron . --no-sandbox | tee evidence/selftest.log
+          ls -la evidence
 
       - name: Check the exported file is a real WAV
         run: |
-          file "$RUNNER_TEMP/evidence/dandan-export.wav"
-          afinfo "$RUNNER_TEMP/evidence/dandan-export.wav"
+          file app/evidence/dandan-export.wav
+          afinfo app/evidence/dandan-export.wav
 
       - name: Screenshot the running window
         working-directory: app
         run: |
-          DANDAN_CAPTURE="$RUNNER_TEMP/evidence/dandan-window.png" ./node_modules/.bin/electron . --no-sandbox
-          ls -la "$RUNNER_TEMP/evidence"
+          DANDAN_CAPTURE="$PWD/evidence/dandan-window.png" ./node_modules/.bin/electron . --no-sandbox
+          ls -la evidence
+
+      - name: Build the unsigned Intel x64 dmg and zip
+        working-directory: app
+        run: npx electron-builder --mac dmg zip --x64 --publish never
+
+      - name: Record what the artifacts are
+        run: |
+          ls -la app/dist
+          shasum -a 256 app/dist/*.dmg app/dist/*.zip | tee app/evidence/artifact-shas.txt
 
       - uses: actions/upload-artifact@v4
         with:
@@ -51,4 +61,5 @@ jobs:
           path: |
             app/dist/*.dmg
             app/dist/*.zip
-            $RUNNER_TEMP/evidence/*
+            app/evidence/*
+          if-no-files-found: error
