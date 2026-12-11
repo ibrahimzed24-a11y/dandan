@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.19.37 — Loudness metering to BS.1770, and it shows up in every render
+
+`dsp::LoudnessMeter` measures loudness the way broadcasters and mastering rooms do: the
+signal is K-weighted with the standard's own published coefficients, squared, averaged over
+400 ms blocks with 75% overlap, and gated at -70 LUFS absolute and 10 LU relative. The
+channel energies are summed per sample rather than the signals being added first, which is
+what the standard says and what stops a shared sine being counted twice. `genesis_render`
+prints the integrated loudness of every master.
+
+Measured: a full-scale 1 kHz sine in both channels reads -0.22 LUFS where the standard's
+reference reads 0.0, so the meter is 0.22 LU low and that is the number the test pins. A sine
+20 dB quieter reads exactly 20 LU lower, and silence is gated out rather than reported. The
+16-bar piece in A natural minor at 124 bpm measures -16.2 LUFS integrated, peak -1.0 dBFS.
+
+One limitation, named in the header and in KNOWN_ISSUES: the K-weighting coefficients are
+the published 48 kHz set, so the meter refuses any other sample rate instead of silently
+being wrong there.
+
+3 new tests (510 total, 44 suites).
+
 ## 0.19.36 — The first SOP gates are measured, not asserted
 
 New `quality` suite, which takes the measurements `docs/MASTER_SOP.md` asks for and puts

@@ -572,3 +572,12 @@ as working elsewhere in the repository.
     licensed content or a person listening. Almost none of the sound gates are closed. The
     effects, filters, library and metering gaps it lists are real gaps, not a plan dressed as
     progress, and no part of that document claims otherwise.
+
+92. **The loudness meter is 0.22 LU low and only runs at 48 kHz.** `dsp::LoudnessMeter`
+    implements BS.1770 with the standard's published 48 kHz K-weighting coefficients and the
+    standard's gating. A full-scale 1 kHz sine in both channels reads -0.22 LUFS where the
+    reference reads 0.0, so absolute readings carry that offset; it is pinned in a test
+    rather than tuned away with a fudge factor. Other sample rates are refused outright
+    because the coefficients are only the 48 kHz set, so a 44.1 kHz render cannot be
+    measured yet. What is not verified: agreement with a reference implementation on real
+    programme material, and true-peak measurement, which does not exist at all.

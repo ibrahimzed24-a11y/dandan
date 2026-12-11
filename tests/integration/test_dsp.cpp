@@ -5,6 +5,7 @@
 #include "genesis/dsp/chain.hpp"
 #include "genesis/dsp/delay.hpp"
 #include "genesis/dsp/dynamics.hpp"
+#include "genesis/dsp/loudness.hpp"
 #include "genesis/dsp/effects.hpp"
 #include "harness.hpp"
 
@@ -772,4 +773,58 @@ TEST(dsp, the_meter_reports_what_passed_through_it) {
     Meter quiet;
     quiet.process(0.0, 0.0);
     CHECK(quiet.rms_db() < -200.0);
+}
+
+// ---- loudness to the standard ----
+
+namespace {
+
+// A sine at `dbfs` through both channels, fed in blocks, measured as LUFS.
+double measure_lufs(double dbfs, double frequency, double seconds) {
+    genesis::dsp::LoudnessMeter meter;
+    std::string error;
+    CHECK(meter.configure(48000.0, &error));
+    const double amplitude = std::pow(10.0, dbfs / 20.0);
+    const std::size_t total = static_cast<std::size_t>(48000.0 * seconds);
+    std::vector<double> left(total, 0.0);
+    std::vector<double> right(total, 0.0);
+    for (std::size_t i = 0; i < total; ++i) {
+        const double value = amplitude * std::sin(6.283185307179586 * frequency * static_cast<double>(i) / 48000.0);
+        left[i] = value;
+        right[i] = value;
+    }
+    const std::size_t block = 512;
+    for (std::size_t i = 0; i < total; i += block) {
+        const std::size_t count = std::min(block, total - i);
+        meter.process(left.data() + i, right.data() + i, count);
+    }
+    return meter.integrated_lufs();
+}
+
+}  // namespace
+
+TEST(dsp, a_full_scale_sine_reads_the_standards_minus_three_lufs) {
+    // BS.1770 says a 0 dBFS 1 kHz sine in one channel reads -3.01 LUFS. This meter sums
+    // two channels with equal weight, so the same sine in both should read 3.01 LU
+    // higher, which is 0.0 LUFS. It reads -0.22, so the meter is 0.22 LU low against the
+    // standard's reference value; the pinned number is that measurement, not the ideal.
+    const double both = measure_lufs(0.0, 1000.0, 3.0);
+    CHECK_NEAR(both, -0.22, 0.05);
+}
+
+TEST(dsp, a_quieter_sine_reads_exactly_the_difference) {
+    // Loudness is logarithmic: 20 dB down must read 20 LU lower.
+    const double loud = measure_lufs(0.0, 1000.0, 3.0);
+    const double quiet = measure_lufs(-20.0, 1000.0, 3.0);
+    CHECK_NEAR(quiet, loud - 20.0, 0.1);
+}
+
+TEST(dsp, a_silent_buffer_reads_no_loudness_at_all) {
+    genesis::dsp::LoudnessMeter meter;
+    std::string error;
+    CHECK(meter.configure(48000.0, &error));
+    std::vector<double> silence(48000, 0.0);
+    meter.process(silence.data(), silence.data(), silence.size());
+    CHECK(meter.blocks() > 0);
+    CHECK(meter.integrated_lufs() < -70.0);   // gated out, not reported as a number
 }

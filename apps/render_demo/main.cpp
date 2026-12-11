@@ -7,6 +7,7 @@
 
 #include "genesis/bassline/bassline.hpp"
 #include "genesis/dsp/dynamics.hpp"
+#include "genesis/dsp/loudness.hpp"
 #include "genesis/mixer/level_match.hpp"
 #include "genesis/mixer/processor.hpp"
 #include "genesis/drums/drums.hpp"
@@ -1264,11 +1265,24 @@ int main(int argc, char** argv) {
                 "                drum fader (rms rule %.2fx, peak rule %.2fx, the smaller wins)\n",
                 tonal_rms, tonal_peak, drum_rms, peak_of(drum_render), drum_match, drum_level.rms_factor,
                 drum_level.peak_factor);
-    std::printf("  master      : fader %+.1f dB, limiter ceiling %.1f dB, peak %.1f dBFS, rms %.1f dBFS,\n"
+    double master_lufs = -1000.0;
+    if (!master_left.empty() && !master_right.empty()) {
+        genesis::dsp::LoudnessMeter loudness;
+        std::string loudness_error;
+        if (loudness.configure(tonal.sample_rate, &loudness_error)) {
+            const std::size_t block = 512;
+            for (std::size_t i = 0; i < master_left.size(); i += block) {
+                const std::size_t count = std::min(block, master_left.size() - i);
+                loudness.process(master_left.data() + i, master_right.data() + i, count);
+            }
+            master_lufs = loudness.integrated_lufs();
+        }
+    }
+    std::printf("  master      : fader %+.1f dB, limiter ceiling %.1f dB, peak %.1f dBFS, rms %.1f dBFS, integrated %.1f LUFS,\n"
                 "                clipped samples %zu, stereo correlation %.3f (from the mixer's meters,\n"
                 "                aggregated over the blocks)\n",
                 master_fader_db, limiter_settings.ceiling_db, master_reading.peak_db, master_reading.rms_db,
-                master_reading.clips, master_reading.correlation);
+                master_lufs, master_reading.clips, master_reading.correlation);
     std::printf("  channels    : ");
     for (std::size_t i = 0; i < parts.size(); ++i) {
         std::printf("%s %.1f/%.1f dB ", parts[i].name.c_str(), channel_readings[i].peak_db,
