@@ -10,6 +10,7 @@
 #pragma once
 
 #include "genesis/midi/sequence.hpp"
+#include "genesis/midi/tempo_map.hpp"
 #include "genesis/voice/polyphony.hpp"
 
 #include <cstdint>
@@ -36,5 +37,13 @@ struct VoiceRender {
 // cut off. An empty or unplayable sequence still produces the buffer it promises.
 VoiceRender render_sequence(const midi::MidiSequence& sequence, const PolySettings& settings,
                             const oscillator::Wavetable* table, double tail_seconds = 1.0);
+
+// The same render, with the timing taken from a tempo map instead of the sequence's
+// single bpm: every event lands where the map says its tick falls, and the render is as
+// long as the map says the piece is. This is what makes a tempo ramp audible instead of
+// only written into the MIDI file.
+VoiceRender render_sequence(const midi::MidiSequence& sequence, const PolySettings& settings,
+                            const oscillator::Wavetable* table, const midi::TempoMap& tempo,
+                            double tail_seconds = 1.0);
 
 }  // namespace genesis::voice

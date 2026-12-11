@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.19.35 — The audio render follows the tempo map, so a ramp is heard
+
+`voice::render_sequence` takes a tempo map as well as the sequence's single bpm: every event
+lands where the map says its tick falls and the render is as long as the map says the piece
+is. The render app passes the project's map to the tonal parts, the drum part and a kit, so
+`--tempo-ramp` now changes what comes out instead of only the MIDI file.
+
+Measured on the 16-bar piece ramping 124 to 96 bpm: the render is 36.10 s where the same
+piece at a flat 124 is 31.97 s, which is 35.10 s of piece plus the one-second tail, against
+the map's own answer for the last tick. A render with no map is the same file as before
+(identical SHA-256). In the unit tests a two-bar sequence at a flat 120 bpm renders 2.25 s
+(the last event's end, not the bar count) and the same sequence over a 120-to-60 ramp renders
+the map's length; a note on bar 2 starts where the map puts it, within one render block.
+
+2 new tests (504 total, 43 suites).
+
 ## 0.19.34 — Phrase-level mutation in the evolution engine
 
 Mutation was note-local: a step could move one note's pitch, timing or velocity, and nothing

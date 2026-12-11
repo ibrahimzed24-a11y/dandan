@@ -5,15 +5,22 @@
 
 namespace genesis::voice {
 
-VoiceRender render_sequence(const midi::MidiSequence& sequence, const PolySettings& settings,
-                            const oscillator::Wavetable* table, double tail_seconds) {
+namespace {
+
+VoiceRender render_with(const midi::MidiSequence& sequence, const PolySettings& settings,
+                        const oscillator::Wavetable* table, double tail_seconds,
+                        const midi::TempoMap* tempo) {
     VoiceRender result;
     result.sample_rate = settings.voice.stack.sample_rate > 0.0 ? settings.voice.stack.sample_rate : 48000.0;
     result.table = settings.table;
 
     const Tick length_ticks = sequence.length_ticks();
-    const double seconds = (static_cast<double>(length_ticks) / static_cast<double>(sequence.ppq)) *
-                           (60.0 / std::max(1e-9, sequence.bpm));
+    const double seconds = tempo != nullptr
+                               ? tempo->samples_for(static_cast<double>(length_ticks), sequence.ppq,
+                                                    result.sample_rate) /
+                                     result.sample_rate
+                               : (static_cast<double>(length_ticks) / static_cast<double>(sequence.ppq)) *
+                                     (60.0 / std::max(1e-9, sequence.bpm));
     const std::size_t frames = static_cast<std::size_t>(
         std::llround((seconds + std::max(0.0, tail_seconds)) * result.sample_rate));
     result.frames = frames;
@@ -36,8 +43,12 @@ VoiceRender render_sequence(const midi::MidiSequence& sequence, const PolySettin
     while (frame < frames) {
         const int count = static_cast<int>(std::min<std::size_t>(static_cast<std::size_t>(block), frames - frame));
         while (cursor < events.size()) {
-            const double event_seconds = static_cast<double>(events[cursor].tick) / ticks_per_second;
-            const std::size_t event_frame = static_cast<std::size_t>(event_seconds * result.sample_rate);
+            const std::size_t event_frame =
+                tempo != nullptr
+                    ? static_cast<std::size_t>(tempo->samples_for(static_cast<double>(events[cursor].tick),
+                                                                  sequence.ppq, result.sample_rate))
+                    : static_cast<std::size_t>((static_cast<double>(events[cursor].tick) / ticks_per_second) *
+                                               result.sample_rate);
             if (event_frame >= frame + static_cast<std::size_t>(count)) break;
             const midi::MidiEvent& event = events[cursor];
             if (event.type == midi::MidiEventType::NoteOn) {
@@ -69,6 +80,19 @@ VoiceRender render_sequence(const midi::MidiSequence& sequence, const PolySettin
     result.stolen = pool.stats().stolen;
     result.peak_voices = pool.stats().peak_voices;
     return result;
+}
+
+}  // namespace
+
+VoiceRender render_sequence(const midi::MidiSequence& sequence, const PolySettings& settings,
+                            const oscillator::Wavetable* table, double tail_seconds) {
+    return render_with(sequence, settings, table, tail_seconds, nullptr);
+}
+
+VoiceRender render_sequence(const midi::MidiSequence& sequence, const PolySettings& settings,
+                            const oscillator::Wavetable* table, const midi::TempoMap& tempo,
+                            double tail_seconds) {
+    return render_with(sequence, settings, table, tail_seconds, &tempo);
 }
 
 }  // namespace genesis::voice

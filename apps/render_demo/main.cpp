@@ -128,7 +128,8 @@ genesis::midi::MidiSequence filter_channels(const genesis::midi::MidiSequence& s
 // sixteenth at 124 bpm is where the grid says it is, not at the start of a block.
 void render_kit_track(const genesis::midi::MidiTrack& track, genesis::drums::KitPlayer& player,
                       double sample_rate, double bpm, int ppq, std::size_t frames,
-                      std::vector<double>& left, std::vector<double>& right) {
+                      std::vector<double>& left, std::vector<double>& right,
+                      const genesis::midi::TempoMap* tempo = nullptr) {
     struct Hit {
         std::size_t frame = 0;
         int note = 0;
@@ -139,7 +140,9 @@ void render_kit_track(const genesis::midi::MidiTrack& track, genesis::drums::Kit
         if (event.type != genesis::midi::MidiEventType::NoteOn || event.velocity <= 0) {
             continue;
         }
-        const double seconds = static_cast<double>(event.tick) / static_cast<double>(ppq) * 60.0 / bpm;
+        const double seconds = tempo != nullptr
+                                   ? tempo->samples_for(static_cast<double>(event.tick), ppq, sample_rate) / sample_rate
+                                   : static_cast<double>(event.tick) / static_cast<double>(ppq) * 60.0 / bpm;
         const auto frame = static_cast<std::size_t>(seconds * sample_rate);
         hits.push_back(Hit{std::min(frame, frames), event.note, static_cast<double>(event.velocity) / 127.0});
     }
@@ -299,6 +302,11 @@ int main(int argc, char** argv) {
         project.tempo = {{0, from, true}, {bar_ticks * static_cast<genesis::Tick>(options.bars), to, false}};
         project.bpm = from;
     }
+    // The project's tempo, as a map. With one point it is the single bpm the render has
+    // always used; with more, the render follows it, so a ramp is heard and not only
+    // written into the MIDI file.
+    const genesis::midi::TempoMap tempo_map = genesis::project::tempo_map_of(project);
+    const bool has_tempo_map = tempo_map.point_count() > 1;
     genesis::project::regenerate(project);
     {
         // What the melody actually wrote, so the register the context handed out can
@@ -579,7 +587,8 @@ int main(int argc, char** argv) {
         if (options.old_instrument) return genesis::instrument::render_sequence(part, tonal, tail);
         const PartVoice& chosen = settings_for_part(part_name);
         const genesis::voice::VoiceRender rendered =
-            genesis::voice::render_sequence(part, chosen.settings, &chosen.table, tail);
+            has_tempo_map ? genesis::voice::render_sequence(part, chosen.settings, &chosen.table, tempo_map, tail)
+                          : genesis::voice::render_sequence(part, chosen.settings, &chosen.table, tail);
         genesis::instrument::RenderResult result;
         result.frames = rendered.frames;
         result.sample_rate = rendered.sample_rate;
@@ -598,7 +607,9 @@ int main(int argc, char** argv) {
     auto render_drum_part = [&](const genesis::midi::MidiSequence& part, double tail) {
         if (options.old_instrument) return genesis::instrument::render_sequence(part, drums, tail);
         const genesis::voice::VoiceRender rendered =
-            genesis::voice::render_sequence(part, drum_voice.settings, &drum_voice.table, tail);
+            has_tempo_map
+                ? genesis::voice::render_sequence(part, drum_voice.settings, &drum_voice.table, tempo_map, tail)
+                : genesis::voice::render_sequence(part, drum_voice.settings, &drum_voice.table, tail);
         genesis::instrument::RenderResult result;
         result.frames = rendered.frames;
         result.sample_rate = rendered.sample_rate;
@@ -727,7 +738,7 @@ int main(int argc, char** argv) {
                 std::vector<double> kit_left;
                 std::vector<double> kit_right;
                 render_kit_track(track, kit_player, tonal.sample_rate, sequence.bpm, track_ppq, parts[i].left.size(),
-                                 kit_left, kit_right);
+                                 kit_left, kit_right, has_tempo_map ? &tempo_map : nullptr);
                 parts[i].left = std::move(kit_left);
                 parts[i].right = std::move(kit_right);
                 replaced = true;
@@ -1210,8 +1221,7 @@ int main(int argc, char** argv) {
     bundle.frames = mix.frames;
     bundle.groove = groove_result.has_value() ? &*groove_result : nullptr;
     bundle.sequence = &sequence;
-    const genesis::midi::TempoMap tempo_map = genesis::project::tempo_map_of(project);
-    if (tempo_map.point_count() > 1) {
+    if (has_tempo_map) {
         bundle.tempo = &tempo_map;
         std::printf("tempo map   : %d points, %.1f to %.1f bpm over the piece\n", tempo_map.point_count(),
                     tempo_map.bpm_for(0.0), tempo_map.bpm_at(static_cast<genesis::Tick>(options.bars) *
