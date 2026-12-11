@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.19.39 — The instrument's distortion is a number now
+
+The `quality` suite measures total harmonic distortion of the built-in voice on a steady
+A4: the energy in harmonics 2 to 10 against the fundamental, over the settled middle of a
+two-bar note with a sine table.
+
+Measured: 0.010 percent, which is the interpolation and the envelope rather than distortion.
+That is the figure a "no unwanted distortion" claim now comes with, and it is pinned so a
+regression shows up as a number.
+
+1 new test (514 total, 44 suites).
+
 ## 0.19.38 — True peak, and the master is half a dB over its ceiling
 
 `dsp::true_peak()` measures the peak of the reconstructed waveform by windowed-sinc

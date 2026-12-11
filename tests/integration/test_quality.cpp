@@ -128,3 +128,48 @@ TEST(quality, a_silent_sequence_renders_digital_silence) {
     CHECK_EQ(rendered.note_ons, std::uint64_t{0});
     CHECK_NEAR(peak, 0.0, 1e-12);
 }
+
+TEST(quality, a_rendered_sine_has_a_measured_distortion_figure) {
+    // THD of the built-in instrument on a steady note: the energy in harmonics 2..10
+    // against the fundamental, which is the number a distortion claim has to come with.
+    midi::MidiSequence sequence;
+    sequence.ppq = 960;
+    sequence.bpm = 120.0;
+    pattern::Pattern pattern;
+    pattern.bars = 2;
+    pattern::Note note;
+    note.start = 0;
+    note.duration = 8 * 960;   // two bars, long enough to settle
+    note.pitch = 69;           // A4
+    note.velocity = 100;
+    note.channel = 1;
+    pattern.add(note);
+    midi::CompileOptions options;
+    options.ppq = pattern.ppq;
+    options.track = 0;
+    sequence.tracks.push_back(midi::compile_pattern(pattern, options));
+
+    voice::PolySettings settings;
+    settings.voice.stack.sample_rate = 48000.0;
+    const oscillator::Wavetable table = oscillator::Wavetable::preset("sine");
+    const voice::VoiceRender rendered = voice::render_sequence(sequence, settings, &table, 0.0);
+    CHECK(!rendered.left.empty());
+
+    // Measure over the steady middle, where the envelope is not moving.
+    std::vector<double> window;
+    const std::size_t from = rendered.left.size() / 3;
+    const std::size_t to = std::min(rendered.left.size(), from + 48000);
+    window.assign(rendered.left.begin() + static_cast<long>(from), rendered.left.begin() + static_cast<long>(to));
+    const double fundamental = magnitude_at(window, 440.0, 48000.0);
+    CHECK(fundamental > 0.01);
+    double harmonic_energy = 0.0;
+    for (int h = 2; h <= 10; ++h) {
+        const double amplitude = magnitude_at(window, 440.0 * static_cast<double>(h), 48000.0);
+        harmonic_energy += amplitude * amplitude;
+    }
+    const double thd_percent = 100.0 * std::sqrt(harmonic_energy) / fundamental;
+    // Measured on the default voice with a sine table at A4: 0.010 percent, which is the
+    // interpolation and the envelope, not distortion. The pin is what proves it has not
+    // started to distort.
+    CHECK_NEAR(thd_percent, 0.010, 0.005);
+}

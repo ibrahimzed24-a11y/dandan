@@ -237,7 +237,7 @@ server can supply.
 
 | Gate | Where it can be proved | State today |
 | --- | --- | --- |
-| Clipping, noise, distortion, stability | Prove here | Partly: peak and RMS are printed per render, ASan and UBSan run clean, the limiter is tested, the `quality` suite proves a silent render is exactly zero, and filter stability is measured across three rates. Still missing: a THD measurement per engine. |
+| Clipping, noise, distortion, stability | Prove here | Partly: peak and RMS are printed per render, ASan and UBSan run clean, the limiter is tested, the `quality` suite proves a silent render is exactly zero, and filter stability is measured across three rates. The instrument's THD on a steady A4 is measured at 0.010 percent. Still missing: a THD figure for the other engines and for the effects. |
 | Aliasing | Prove here | Measured, see 2.2: -108.7 dB worst case across four pitches and three sample rates. |
 | Rendering across sample rates and buffer sizes | Prove here | Not done as a matrix. Renders are 48 kHz; the scheduler is tested at 44.1 and 22.05 kHz block sizes. |
 | Latency measurement | Prove here | Partly: the scheduler places events within one sample of the map; no round-trip latency figure exists because there is no device I/O. |
