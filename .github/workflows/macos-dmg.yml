@@ -1,8 +1,7 @@
-# Builds the Dandan desktop app on an Intel macOS runner: the dmg can only be made
-# with hdiutil, which only exists on macOS, and the app can only be proved to launch
-# on a Mac. This workflow does both and keeps the evidence as artifacts.
 name: macos-dmg
 
+# The dmg can only be built with hdiutil, and the app can only be proved to launch on a
+# Mac, so both happen on an Intel macOS runner and the evidence is kept as artifacts.
 on:
   workflow_dispatch:
   push:
@@ -12,9 +11,10 @@ on:
 
 jobs:
   build:
-    runs-on: macos-13   # Intel x64
+    runs-on: macos-13
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -27,20 +27,19 @@ jobs:
         working-directory: app
         run: npx electron-builder --mac dmg zip --x64 --publish never
 
-      - name: Launch the app and prove it generates and exports
+      - name: Generate and export a WAV from the app itself
         working-directory: app
         run: |
           mkdir -p "$RUNNER_TEMP/evidence"
-          DANDAN_EXPORT_TEST="$RUNNER_TEMP/evidence/dandan-export.wav" \
-            ./node_modules/.bin/electron . --no-sandbox 2>&1 | tee "$RUNNER_TEMP/evidence/selftest.log"
+          DANDAN_EXPORT_TEST="$RUNNER_TEMP/evidence/dandan-export.wav" ./node_modules/.bin/electron . --no-sandbox | tee "$RUNNER_TEMP/evidence/selftest.log"
           ls -la "$RUNNER_TEMP/evidence"
-          python3 - <<'PY'
-import wave
-w = wave.open("$RUNNER_TEMP/evidence/dandan-export.wav")
-print("frames", w.getnframes(), "rate", w.getframerate(), "channels", w.getnchannels())
-PY
 
-      - name: Screenshot the running app
+      - name: Check the exported file is a real WAV
+        run: |
+          file "$RUNNER_TEMP/evidence/dandan-export.wav"
+          afinfo "$RUNNER_TEMP/evidence/dandan-export.wav"
+
+      - name: Screenshot the running window
         working-directory: app
         run: |
           DANDAN_CAPTURE="$RUNNER_TEMP/evidence/dandan-window.png" ./node_modules/.bin/electron . --no-sandbox
@@ -52,4 +51,4 @@ PY
           path: |
             app/dist/*.dmg
             app/dist/*.zip
-            ${{ runner.temp }}/evidence/*
+            $RUNNER_TEMP/evidence/*
