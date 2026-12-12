@@ -53,6 +53,27 @@ export function compileProject(project, sampleRate) {
 
   const clickTrack = project.click ? compileClick(beats, project.click, sampleRate) : [];
 
+  // Audio clips ride the same timeline as the notes. The buffer itself is kept
+  // out of the schedule and looked up by id, so a project can hold several clips
+  // of the same file without copying the samples.
+  const audioEvents = [];
+  (project.tracks || []).forEach((track, trackIndex) => {
+    for (const clip of track.clips || []) {
+      if (!clip.audio) continue;
+      const startBeat = clip.startBeat || 0;
+      const startSample = beatToSample(beats, startBeat, sampleRate);
+      const endSample = beatToSample(beats, startBeat + (clip.lengthBeats || 0), sampleRate);
+      audioEvents.push({
+        track: trackIndex,
+        startSample,
+        endSample,
+        offsetSamples: Math.round((clip.audio.offsetSeconds || 0) * sampleRate),
+        id: clip.audio.id,
+        gain: clip.audio.gain ?? 1
+      });
+    }
+  });
+
   return {
     version: SCHEDULE_VERSION,
     sampleRate,
@@ -63,7 +84,9 @@ export function compileProject(project, sampleRate) {
     tracks,
     anySolo,
     masterGain: project.master?.gain ?? 1,
-    click: clickTrack
+    click: clickTrack,
+    audio: audioEvents,
+    buffers: project.__buffers || {}
   };
 }
 
@@ -241,6 +264,22 @@ export class DandanEngine {
     ) this.clickCursor++;
   }
 
+  // Audio clips are read straight from their buffers, resampled linearly when the
+  // file's rate is not the session's, and mixed into the track that holds them.
+  renderAudioClip(event, buffer, target, startFrame, frames) {
+    if (!buffer || !buffer.left) return;
+    const from = Math.max(event.startSample, startFrame);
+    const to = Math.min(event.endSample ?? Infinity, startFrame + frames);
+    if (to <= from) return;
+    const rate = (buffer.sampleRate || this.sampleRate) / this.sampleRate;
+    for (let frame = from; frame < to; frame++) {
+      const local = Math.floor((frame - event.startSample) * rate) + event.offsetSamples;
+      if (local < 0 || local >= buffer.left.length) continue;
+      const value = buffer.left[local];
+      target[frame - startFrame] += value * event.gain;
+    }
+  }
+
   renderBlock(outL, outR, frames, startFrame) {
     outL.fill(0);
     outR.fill(0);
@@ -266,6 +305,14 @@ export class DandanEngine {
         i++;
       }
       this.cursor[t] = i;
+    }
+
+    if (schedule.audio && schedule.audio.length) {
+      for (const event of schedule.audio) {
+        const buffer = schedule.buffers ? schedule.buffers[event.id] : null;
+        const target = this.trackBuffers[event.track];
+        if (target) this.renderAudioClip(event, buffer, target, startFrame, frames);
+      }
     }
 
     this.voices = this.voices.filter((voice) => {

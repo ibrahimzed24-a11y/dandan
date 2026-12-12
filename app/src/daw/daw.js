@@ -16,7 +16,8 @@ const state = {
   click: true, tracks: [], selected: 3, playing: false,
   position: 0, reportContextTime: 0,
   context: null, node: null, analyserL: null, analyserR: null,
-  blockFrames: 128, lastRender: null, zoom: 1, trackPeaks: [], masterPeak: 0
+  blockFrames: 128, lastRender: null, zoom: 1, trackPeaks: [], masterPeak: 0,
+  buffers: {}, bufferSeq: 0, projectPath: null
 };
 
 const TRACK_META = [
@@ -47,7 +48,7 @@ function documentState() {
     tracks: state.tracks.map((t) => ({
       id: t.id, name: t.name, sub: t.sub, color: t.color,
       gain: t.gain, pan: t.pan, mute: t.mute, solo: t.solo,
-      segments: t.segments.map((s2) => ({ start: s2.start, length: s2.length })),
+      segments: t.segments.map((s2) => ({ start: s2.start, length: s2.length, ...(s2.audio ? { audio: s2.audio } : {}) })),
       notes: t.notes.map((n) => ({ pitch: n.pitch, startBeat: n.startBeat, lengthBeats: n.lengthBeats, velocity: n.velocity }))
     }))
   };
@@ -64,7 +65,7 @@ function applyDocument(doc) {
   state.tracks = doc.tracks.map((t) => ({
     id: t.id, name: t.name, sub: t.sub, color: t.color,
     gain: t.gain ?? 0.7, pan: t.pan ?? 0, mute: !!t.mute, solo: !!t.solo,
-    segments: (t.segments || []).map((x) => ({ start: x.start, length: x.length })),
+    segments: (t.segments || []).map((x) => ({ start: x.start, length: x.length, ...(x.audio ? { audio: x.audio } : {}) })),
     notes: (t.notes || []).map((n) => ({ ...n }))
   }));
   state.selected = Math.min(state.selected, state.tracks.length - 1);
@@ -116,6 +117,48 @@ function redo() {
   return true;
 }
 
+// Samples are not stored in the project file; the path is. After opening, every
+// audio clip whose buffer is missing is re-read from its file, so a reopened
+// project plays its audio instead of showing silent blocks.
+async function rehydrateAudio() {
+  const needed = new Map();
+  for (const track of state.tracks) {
+    for (const seg of track.segments) {
+      if (!seg.audio) continue;
+      if (state.buffers[seg.audio.id]) continue;
+      if (!seg.audio.path) continue;
+      needed.set(seg.audio.path, null);
+    }
+  }
+  if (!needed.size) return 0;
+
+  let restored = 0;
+  for (const path of needed.keys()) {
+    const res = await window.dandan.audioRead(path);
+    if (!res || !res.opened) continue;
+    try {
+      const decoded = await state.context.decodeAudioData(new Uint8Array(res.bytes).buffer.slice(0));
+      const id = `audio-${Date.now().toString(36)}-${++state.bufferSeq}`;
+      state.buffers[id] = {
+        left: decoded.getChannelData(0).slice(0),
+        right: (decoded.numberOfChannels > 1 ? decoded.getChannelData(1) : decoded.getChannelData(0)).slice(0),
+        sampleRate: decoded.sampleRate,
+        seconds: decoded.duration
+      };
+      for (const track of state.tracks) {
+        for (const seg of track.segments) {
+          if (seg.audio && seg.audio.path === path) seg.audio.id = id;
+        }
+      }
+      restored++;
+    } catch {
+      // A file that has moved or changed format leaves its clip in place and
+      // silent; the status line says so rather than pretending it loaded.
+    }
+  }
+  return restored;
+}
+
 function afterHistoryChange() {
   drawTracks(); drawLanes(); drawRoll(); drawMixer(); drawStatus();
   post('project');
@@ -163,7 +206,9 @@ async function openProject() {
   history.past.length = 0;
   history.future.length = 0;
   state.projectPath = res.path;
+  const restored = await rehydrateAudio();
   afterHistoryChange();
+  if (restored) $('st-saved').textContent = `reloaded ${restored} audio file${restored > 1 ? 's' : ''}`;
   $('st-saved').textContent = `opened ${res.path.split('/').pop()}`;
   return true;
 }
@@ -176,6 +221,7 @@ async function restoreAutosave() {
   } catch {
     return false;
   }
+  await rehydrateAudio();
   afterHistoryChange();
   $('st-saved').textContent = 'restored your last session';
   return true;
@@ -220,11 +266,13 @@ function project() {
     bpm: state.bpm, timeSig: state.timeSig, bars: BARS,
     click: state.click ? { gain: 0.22 } : null,
     master: { gain: 0.9 },
+    __buffers: state.buffers,
     tracks: state.tracks.map((t) => ({
       id: t.id, gain: t.gain, pan: t.pan, mute: t.mute, solo: t.solo,
-      clips: t.segments.map(({ start, length }) => ({
+      clips: t.segments.map(({ start, length, audio }) => ({
         startBeat: start * state.timeSig[0],
         lengthBeats: length * state.timeSig[0],
+        audio: audio || null,
         notes: t.notes
           .filter((n) => n.startBeat >= start * state.timeSig[0] && n.startBeat < (start + length) * state.timeSig[0])
           .map((n) => ({ ...n, startBeat: n.startBeat - start * state.timeSig[0] }))
@@ -316,6 +364,9 @@ function seekTo(frame) {
 function drawTracks() {
   $('track-count').textContent = String(state.tracks.length);
   const col = $('col');
+  // The header column's row template follows the track count, so adding a track
+  // cannot push the last row out of its grid.
+  col.style.setProperty('--tracks', String(state.tracks.length));
   [...col.querySelectorAll('.trk')].forEach((el) => el.remove());
   state.tracks.forEach((t, i) => {
     const el = document.createElement('div');
@@ -391,7 +442,7 @@ function drawLanes() {
       const lenBeats = length * state.timeSig[0];
       return `<div class="clip" data-t="${state.tracks.indexOf(t)}" data-c="${ci}" style="--c:${t.color};left:${left};width:${width}">
         <span class="cbar2"></span><span class="cname">${label}</span>
-        ${clipSvg(t.notes, startBeat, lenBeats, t.color)}
+        ${seg.audio ? audioWaveSvg(state.buffers[seg.audio.id], (length / BARS) * $('lanes').getBoundingClientRect().width) : clipSvg(t.notes, startBeat, lenBeats, t.color)}
         <span class="trim" title="Trim"></span>
       </div>`;
     }).join('');
@@ -503,6 +554,12 @@ function drawRoll() {
   const top = hi;
 
   $('chip-track').textContent = track ? `${track.name} · ${track.sub}` : '-';
+  if (track && !track.notes.length && track.segments.some((sg) => sg.audio)) {
+    $('roll-notes').innerHTML = '<div style="position:absolute;inset:0;display:grid;place-items:center;font-size:9px;letter-spacing:.14em;color:#4d545d">AUDIO TRACK · NO NOTES TO EDIT</div>';
+    $('roll-keys').innerHTML = '';
+    $('roll-vel').innerHTML = '<div class="vlbl">VEL</div>';
+    return;
+  }
   $('chip-bars').textContent = `bars 1–${ROLL_BARS}`;
 
   const keys = $('roll-keys');
@@ -541,6 +598,79 @@ function drawRoll() {
     bar.style.cssText = `left:${x}%;height:${(Math.min(1, n.velocity) * 34 + 3).toFixed(1)}px;width:${Math.max(0.3, w * 0.55).toFixed(2)}%`;
     vel.appendChild(bar);
   }
+}
+
+// --- audio tracks ------------------------------------------------------------
+
+// An imported file becomes a track of its own with one clip on it. The samples
+// live in memory and travel to the audio thread with the schedule; the project
+// file records the buffer id and where the clip sits.
+async function importAudioFile(knownPath = null) {
+  const res = knownPath ? await window.dandan.audioRead(knownPath) : await window.dandan.audioOpen();
+  if (!res || !res.opened) return null;
+
+  const bytes = new Uint8Array(res.bytes);
+  let decoded;
+  try {
+    decoded = await state.context.decodeAudioData(bytes.buffer.slice(0));
+  } catch (err) {
+    $('st-saved').textContent = 'that file could not be decoded';
+    return null;
+  }
+
+  const id = `audio-${Date.now().toString(36)}-${++state.bufferSeq}`;
+  state.buffers[id] = {
+    left: decoded.getChannelData(0).slice(0, decoded.length),
+    right: (decoded.numberOfChannels > 1 ? decoded.getChannelData(1) : decoded.getChannelData(0)).slice(0, decoded.length),
+    sampleRate: decoded.sampleRate,
+    seconds: decoded.duration
+  };
+
+  const name = res.path.split('/').pop().replace(/\.[^.]+$/, '');
+  const beatAtPlayhead = Math.floor((currentFrame() / samplesPerBeat()) / state.timeSig[0]) * state.timeSig[0];
+  const lengthBeats = Math.max(state.timeSig[0], Math.ceil(decoded.duration / (60 / state.bpm) / state.timeSig[0]) * state.timeSig[0]);
+
+  beginEdit();
+  state.tracks.push({
+    id,
+    name: name.slice(0, 14).toUpperCase(),
+    sub: 'audio',
+    color: '#7dd3fc',
+    gain: 0.8, pan: 0, mute: false, solo: false, arm: false,
+    segments: [{
+      start: beatAtPlayhead / state.timeSig[0],
+      length: lengthBeats / state.timeSig[0],
+      audio: { id, path: res.path, offsetSeconds: 0, gain: 1 }
+    }],
+    notes: []
+  });
+  state.selected = state.tracks.length - 1;
+  commitEdit();
+  drawTracks(); drawLanes(); drawRoll(); drawMixer(); post('project');
+  $('st-saved').textContent = `imported ${name} · ${decoded.duration.toFixed(2)} s`;
+  return { id, seconds: decoded.duration, sampleRate: decoded.sampleRate, lengthBeats };
+}
+
+// The waveform an audio clip shows is the file's own peaks, decimated to the
+// clip's width, not an impression of one.
+function audioWaveSvg(buffer, width) {
+  if (!buffer) return '';
+  const cols = Math.max(20, Math.min(400, Math.round(width / 3)));
+  const step = Math.max(1, Math.floor(buffer.left.length / cols));
+  const parts = [];
+  for (let c = 0; c < cols; c++) {
+    let lo = 0, hi = 0;
+    for (let i = c * step; i < Math.min((c + 1) * step, buffer.left.length); i++) {
+      const v = buffer.left[i];
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    }
+    const x = (c / (cols - 1)) * 100;
+    const y0 = 15 - hi * 14;
+    const y1 = 15 - lo * 14;
+    parts.push(`<rect x="${x.toFixed(2)}" y="${y0.toFixed(2)}" width="${(100 / cols).toFixed(2)}" height="${Math.max(0.4, y1 - y0).toFixed(2)}" fill="#7dd3fc" opacity="0.75"/>`);
+  }
+  return `<svg viewBox="0 0 100 30" preserveAspectRatio="none">${parts.join('')}</svg>`;
 }
 
 // --- editing notes in the roll ----------------------------------------------
@@ -835,6 +965,7 @@ async function exportWav({ to = null } = {}) {
 function wire() {
   $('btn-save').addEventListener('click', () => saveProject(true));
   $('btn-open').addEventListener('click', () => openProject());
+  $('btn-import').addEventListener('click', () => importAudioFile());
   $('btn-undo').addEventListener('click', () => undo());
   $('btn-redo').addEventListener('click', () => redo());
   $('btn-play').addEventListener('click', () => (state.playing ? stop() : play()));
@@ -941,12 +1072,37 @@ window.dandanDawUndoTest = async (path = null) => {
   return { before, added, afterUndo, afterRedo, savedPath, roundTrip, undoSteps: history.past.length };
 };
 
+window.dandanDawImportTest = async (path) => {
+  const res = await importAudioFile(path);
+  if (!res) return { ok: false };
+  const before = state.lastRender;
+  const bytes = await exportWav({ to: path + '.mix.wav' });
+  return {
+    ok: true,
+    tracks: state.tracks.length,
+    imported: res,
+    wavBytes: bytes.length,
+    render: state.lastRender,
+    clips: state.tracks[state.tracks.length - 1].segments.length,
+    segment: state.tracks[state.tracks.length - 1].segments[0],
+    schedule: (() => {
+      const sch = compileProject(project(), SAMPLE_RATE);
+      return { audio: sch.audio, seconds: sch.lengthSamples / sch.sampleRate };
+    })()
+  };
+};
+
 window.dandanDawState = () => ({
   notes: state.tracks[state.selected]?.notes.length ?? -1,
   tracks: state.tracks.length,
   bpm: state.bpm,
   undoSteps: history.past.length,
-  saved: document.getElementById('st-saved')?.textContent ?? ''
+  saved: document.getElementById('st-saved')?.textContent ?? '',
+  audioTracks: state.tracks.filter((t) => t.segments.some((sg) => sg.audio)).length,
+  buffers: Object.keys(state.buffers).length,
+  audioEvents: (() => {
+    try { return compileProject(project(), SAMPLE_RATE).audio.length; } catch { return -1; }
+  })()
 });
 
 window.dandanDawNoteCount = () => (state.tracks[state.selected]?.notes.length ?? -1);

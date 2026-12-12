@@ -44,6 +44,33 @@ jobs:
           file app/evidence/dandan-export.wav
           afinfo app/evidence/dandan-export.wav
 
+      - name: Import an audio file and prove it lands in the export
+        working-directory: app
+        run: |
+          python3 - <<'PY'
+          import math, struct, wave
+          rate, secs = 48000, 2
+          w = wave.open('evidence/import-tone.wav', 'wb')
+          w.setnchannels(2); w.setsampwidth(2); w.setframerate(rate)
+          frames = bytearray()
+          for i in range(rate * secs):
+              v = int(0.4 * 32767 * math.sin(2 * math.pi * 330 * i / rate))
+              frames += struct.pack('<hh', v, v)
+          w.writeframes(bytes(frames)); w.close()
+          PY
+          DANDAN_IMPORT_TEST="$PWD/evidence/import-tone.wav" ./node_modules/.bin/electron . --no-sandbox | tee evidence/import.log
+          python3 - <<'PY'
+          import array, math
+          d = open('evidence/import-tone.wav.mix.wav', 'rb').read()
+          a = array.array('h'); a.frombytes(d[44:])
+          rate = 48000
+          def rms(x): return math.sqrt(sum(v * v for v in x) / max(1, len(x))) / 32768
+          inside = rms(a[0:rate * 2])
+          after = rms(a[rate * 6:rate * 8])
+          print('IMPORTCHECK inside', round(inside, 4), 'later', round(after, 4))
+          assert inside > after * 1.5, 'the imported audio is not in the export'
+          PY
+
       - name: Screenshot the running window, and the transport while it plays
         working-directory: app
         run: |

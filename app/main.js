@@ -109,6 +109,28 @@ ipcMain.handle('project-read-from', async (event, { path: target }) => {
   }
 });
 
+// Audio files: the dialog picks one, the renderer decodes it with the Web Audio
+// decoder, so the app does not carry its own file-format zoo.
+ipcMain.handle('audio-open', async () => {
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+    title: 'Import audio',
+    properties: ['openFile'],
+    filters: [{ name: 'Audio', extensions: ['wav', 'aif', 'aiff', 'mp3', 'm4a', 'flac', 'ogg'] }]
+  });
+  if (canceled || !filePaths.length) return { opened: false };
+  const data = await fs.readFile(filePaths[0]);
+  return { opened: true, path: filePaths[0], bytes: Array.from(data) };
+});
+
+ipcMain.handle('audio-read', async (event, { path: target }) => {
+  try {
+    const data = await fs.readFile(target);
+    return { opened: true, path: target, bytes: Array.from(data) };
+  } catch {
+    return { opened: false };
+  }
+});
+
 // The headless self-test cannot answer a save dialog, so it writes where it is
 // told. Nothing in the app's own export path uses this.
 ipcMain.handle('save-wav-to', async (event, { path: out, bytes }) => {
@@ -192,6 +214,19 @@ app.whenReady().then(async () => {
   // master ladder are evidence of playback rather than a still of a stopped app.
   // Drives the piano roll the way a person would, then reports what the project
   // holds, so the editor is checked by its effect rather than by its code.
+  if (process.env.DANDAN_IMPORT_TEST) {
+    win.webContents.once('did-finish-load', async () => {
+      await new Promise((r) => setTimeout(r, 1400));
+      try {
+        const target = JSON.stringify(process.env.DANDAN_IMPORT_TEST);
+        const result = await win.webContents.executeJavaScript(`window.dandanDawImportTest(${target})`);
+        console.log('IMPORTTEST', JSON.stringify(result));
+      } catch (err) {
+        console.log('IMPORTTEST-ERROR', String(err));
+      }
+      app.quit();
+    });
+  }
   if (process.env.DANDAN_STATE) {
     win.webContents.once('did-finish-load', async () => {
       await new Promise((r) => setTimeout(r, 1600));

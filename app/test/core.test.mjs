@@ -235,3 +235,29 @@ test('a note with no pitch is dropped, not mixed in as NaN', () => {
   assert.equal(bad2, 0, 'the buffer has no NaN in it');
   assert.ok(peak(left) > 0.01, 'the good note still sounds');
 });
+
+test('an audio clip plays at its place on the timeline and exports with the mix', () => {
+  // A one-second 440 Hz tone as an "imported file", at half a beat.
+  const toneRate = 48000;
+  const left = new Float32Array(toneRate);
+  for (let i = 0; i < left.length; i++) left[i] = Math.sin((2 * Math.PI * 440 * i) / toneRate) * 0.5;
+  const buffers = { imported: { left, right: left, sampleRate: toneRate } };
+
+  const p = {
+    bpm: 120, timeSig: [4, 4], bars: 4, click: null,
+    master: { gain: 1 },
+    __buffers: buffers,
+    tracks: [{
+      id: 'audio1', gain: 1, pan: 0,
+      clips: [{ startBeat: 2, lengthBeats: 2, notes: [], audio: { id: 'imported', offsetSeconds: 0, gain: 1 } }]
+    }]
+  };
+  const sched = compileProject(p, SR);
+  assert.equal(sched.audio.length, 1);
+  // Beat 2 at 120 bpm is one second in.
+  assert.equal(sched.audio[0].startSample, 48000);
+
+  const { left: outL } = renderOffline(sched, { toFrame: 3 * SR });
+  assert.equal(peak(outL.subarray(0, 47000)), 0, 'silence before the clip starts');
+  assert.ok(peak(outL.subarray(48000, 90000)) > 0.3, 'the imported audio is audible where the clip sits');
+});
