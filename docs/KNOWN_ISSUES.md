@@ -615,3 +615,11 @@ as working elsewhere in the repository.
     Undo holds the last 100 steps and is memory-only, so it is lost when the app quits.
     Autosave writes one file per user, so two windows would fight over it. Audio tracks,
     recording, automation, inserts and sends are still absent, as item 94 says.
+
+96. **Audio tracks play and export, but recording and editing them do not exist yet.** Import
+    works for any format the Web Audio decoder accepts; the samples live in memory and the
+    project stores the path, so a file that moves or is deleted leaves its clip silent with
+    no repair offered. There is no recording from the input, no waveform editing, no fades,
+    no time-stretching, and an audio clip cannot be trimmed at its edges the way a note clip
+    can. Resampling is linear, so an imported 44.1 kHz file is not sample-rate converted with
+    a proper filter; it is interpolated.

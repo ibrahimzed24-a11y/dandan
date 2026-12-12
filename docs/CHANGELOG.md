@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.4.0 — Audio tracks
+
+An audio file can be imported onto the timeline: it becomes a track of its own with one
+clip, drawn from the file's own peaks, played in place with the notes, and included in the
+mixdown. The clip records where its samples came from, so opening the project later re-reads
+the file instead of showing a silent block.
+
+Verified on a macOS runner, in the build that produced the dmg: the workflow writes a two
+second 330 Hz tone, imports it through the app, exports the timeline, and asserts that the
+export is louder where the clip sits than later in the timeline. The run reports 8 tracks,
+one audio clip at bar 1, one audio event from sample 0 to 96000, and an export peak of
+-5.21 dBFS against -6.84 for the same project without the clip.
+
+A twelfth test covers the engine side: an audio clip is silent before its start sample,
+audible where it sits, and mixed by the same offline renderer that writes the export.
+
 ## 0.3.0 — The work survives the window closing
 
 Save, open, undo, redo and autosave. Every edit is bracketed so one drag is one undo step,
