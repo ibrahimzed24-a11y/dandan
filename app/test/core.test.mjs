@@ -216,3 +216,22 @@ test('the limiter holds a hot mix under full scale', () => {
   const { left, right } = renderOffline(compileProject(hot, SR), { toFrame: SR });
   assert.ok(peak(left) <= 1.0 && peak(right) <= 1.0, `peaks ${peak(left)} ${peak(right)} stay at or below full scale`);
 });
+
+test('a note with no pitch is dropped, not mixed in as NaN', () => {
+  const bad = project({
+    tracks: [{
+      id: 't1', gain: 0.8, pan: 0,
+      clips: [{ startBeat: 0, notes: [
+        { pitch: 60, startBeat: 0, lengthBeats: 1, velocity: 0.9 },
+        { startBeat: 1, lengthBeats: 1, velocity: 0.9 }
+      ] }]
+    }]
+  });
+  const sched = compileProject(bad, SR);
+  assert.equal(sched.tracks[0].events.length, 1, 'the note without a pitch is not in the schedule');
+  const { left } = renderOffline(sched, { toFrame: SR });
+  let bad2 = 0;
+  for (let i = 0; i < left.length; i++) if (!Number.isFinite(left[i])) bad2++;
+  assert.equal(bad2, 0, 'the buffer has no NaN in it');
+  assert.ok(peak(left) > 0.01, 'the good note still sounds');
+});

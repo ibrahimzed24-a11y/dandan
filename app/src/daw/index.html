@@ -1,91 +1,100 @@
 <!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'" />
-  <title>Dandan</title>
-  <link rel="stylesheet" href="styles.css" />
-</head>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>Dandan</title><link rel="stylesheet" href="styles.css"></head>
 <body>
-  <div class="shell">
-    <!-- Transport ------------------------------------------------------- -->
-    <header class="transport" id="transport">
-      <div class="brand">
-        <div class="brand-mark">D</div>
-        <div class="brand-text">
-          <span class="brand-name">DANDAN</span>
-          <span class="brand-sub">by GENESIS</span>
-        </div>
+<div class="win">
+
+  <header class="transport">
+    <div class="grp">
+      <button class="tbtn" id="btn-start" title="Return to the start"><svg viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="8" rx="1"/></svg></button>
+      <button class="tbtn play" id="btn-play" title="Play / stop (space)"><svg viewBox="0 0 12 12"><path d="M3 1.5 L10 6 L3 10.5 Z"/></svg></button>
+      <button class="tbtn rec" disabled title="Record is not in this build"><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="4"/></svg></button>
+      <button class="tbtn small" id="btn-stop" title="Stop"><svg viewBox="0 0 12 12"><path d="M2 6 L6 2 L10 6 M6 2 V10" fill="none" stroke="#cfd5dd" stroke-width="1.4"/></svg></button>
+    </div>
+    <div class="divider"></div>
+    <div class="lcd"><span class="lbl">Tempo</span><span class="val"><input id="tempo" type="number" min="40" max="300" step="1" value="120" /></span></div>
+    <div class="lcd"><span class="lbl">Signature</span><span class="val" id="signature">4 / 4</span></div>
+    <div class="lcd big"><span class="lbl">Position</span><span class="val" id="position">001 . 01 . 000</span></div>
+    <div class="lcd time"><span class="lbl">Time</span><span class="val" id="time">0:00.000</span></div>
+    <div class="divider"></div>
+    <div class="toggle on" id="btn-click">METRO</div>
+    <div class="toggle" id="btn-export">EXPORT WAV</div>
+    <div class="spacer"></div>
+    <div class="master">
+      <span class="lbl">MASTER</span>
+      <div class="ladder">
+        <div class="row"><i id="ladder-l"></i></div>
+        <div class="row r"><i id="ladder-r"></i></div>
       </div>
+      <span class="num" id="master-db">-inf <small>dBFS</small></span>
+    </div>
+  </header>
 
-      <div class="transport-group">
-        <button class="tp-btn" id="btn-start" title="Return to start">&#124;&#9664;&#9664;</button>
-        <button class="tp-btn" id="btn-back" title="Back one bar">&#9664;&#9664;</button>
-        <button class="tp-btn play" id="btn-play" title="Play (space)">&#9654;</button>
-        <button class="tp-btn" id="btn-stop" title="Stop (space)">&#9632;</button>
-        <button class="tp-btn" id="btn-fwd" title="Forward one bar">&#9654;&#9654;</button>
+  <div class="body">
+    <div class="col" id="col">
+      <div class="colhead">TRACKS <b id="track-count">0</b></div>
+    </div>
+    <div class="tl" id="tl" style="--barw:150.5px">
+      <div class="ruler" id="ruler">
+        <div class="loopband" id="loopband"></div>
+        <div class="zoom"><span>ZOOM</span><div class="zslider" id="zslider"><i></i><b id="zcap"></b></div></div>
       </div>
-
-      <div class="readout" id="readout">
-        <div class="readout-main">
-          <span id="pos-bar">001</span><span class="readout-sep">:</span><span id="pos-beat">1</span><span class="readout-sep">:</span><span id="pos-tick">000</span>
-        </div>
-        <div class="readout-label">BAR : BEAT : TICK</div>
+      <div class="lanes" id="lanes">
+        <div class="grid" id="grid"></div>
       </div>
-
-      <div class="transport-field">
-        <label for="tempo">TEMPO</label>
-        <div class="field-box">
-          <input id="tempo" type="number" min="40" max="300" step="1" value="120" />
-          <span class="unit">BPM</span>
-        </div>
-      </div>
-
-      <div class="transport-field">
-        <label for="sig-top">TIME SIG</label>
-        <div class="field-box sig">
-          <input id="sig-top" type="number" min="1" max="16" step="1" value="4" />
-          <span class="slash">/</span>
-          <input id="sig-bottom" type="number" min="1" max="16" step="1" value="4" />
-        </div>
-      </div>
-
-      <button class="toggle" id="btn-click" aria-pressed="true" title="Metronome">
-        <span class="toggle-led"></span>CLICK
-      </button>
-
-      <div class="master-meter" title="Master output">
-        <div class="meter-scale"><span>0</span><span>-6</span><span>-12</span><span>-24</span><span>-48</span></div>
-        <div class="meter-bars">
-          <div class="meter"><i id="meter-l"></i></div>
-          <div class="meter"><i id="meter-r"></i></div>
-        </div>
-      </div>
-
-      <button class="export" id="btn-export" title="Render the timeline to a WAV">EXPORT WAV</button>
-    </header>
-
-    <!-- Arrangement ----------------------------------------------------- -->
-    <main class="arrangement">
-      <div class="track-headers" id="track-headers"></div>
-      <div class="timeline-wrap">
-        <div class="ruler" id="ruler"></div>
-        <div class="timeline" id="timeline">
-          <div class="playhead" id="playhead"></div>
-        </div>
-      </div>
-    </main>
-
-    <!-- Mixer drawer ---------------------------------------------------- -->
-    <footer class="drawer">
-      <div class="drawer-tabs">
-        <button class="tab active" id="tab-mixer">MIXER</button>
-        <button class="tab" id="tab-roll" disabled title="Piano roll comes in the next milestone">PIANO ROLL</button>
-        <span class="drawer-note" id="status">ready</span>
-      </div>
-      <div class="mixer" id="mixer"></div>
-    </footer>
+      <div class="playhead" id="playhead"><b></b></div>
+    </div>
   </div>
-  <script type="module" src="daw.js"></script>
-</body>
-</html>
+
+  <!-- piano roll drawer -->
+  <section class="drawer on" id="drawer-roll">
+    <div class="dhead">
+      <div class="tab active" data-view="roll">Piano roll</div>
+      <div class="tab" data-view="mix">Mixer</div>
+      <div class="right">
+        <span class="chip on">Draw</span><span class="chip">Select</span><span class="chip">1/16</span>
+        <span class="chip" id="chip-track">-</span><span class="chip" id="chip-bars">bars 1-2</span>
+      </div>
+    </div>
+    <div class="dbody">
+      <div class="roll">
+        <div class="keys" id="roll-keys"></div>
+        <div class="rollgrid" id="rollgrid">
+          <div class="rows" id="roll-rows"></div>
+          <div class="cols" id="roll-cols"></div>
+          <div id="roll-notes"></div>
+        </div>
+        <div class="vlane"><div class="vlbl">VEL</div><div class="vbars" id="roll-vel"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- mixer drawer -->
+  <section class="drawer" id="drawer-mix">
+    <div class="dhead">
+      <div class="tab" data-view="roll">Piano roll</div>
+      <div class="tab active" data-view="mix">Mixer</div>
+      <div class="right">
+        <span class="chip on">Meters</span><span class="chip">post-fader</span><span class="chip" id="chip-strips">0 strips</span>
+      </div>
+    </div>
+    <div class="dbody">
+      <div class="mixer" id="mixer">
+        <div id="strips" style="display:contents"></div>
+        <div class="inspector" id="inspector"></div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="status">
+    <span class="dot"></span>
+    <span id="st-rate">48 kHz</span>
+    <span id="st-buffer">buffer -</span>
+    <span id="st-bars">- bars</span>
+    <span id="st-key">-</span>
+    <div class="right"><span id="st-render">engine render -</span><span id="st-seed">seed -</span></div>
+  </footer>
+</div>
+<script type="module" src="daw.js"></script>
+</body></html>

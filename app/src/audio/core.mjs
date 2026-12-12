@@ -36,6 +36,9 @@ export function compileProject(project, sampleRate) {
         const endBeat = startBeat + Math.max(note.lengthBeats ?? 0.25, 0.01);
         const startSample = beatToSample(beats, startBeat, sampleRate);
         const endSample = beatToSample(beats, endBeat, sampleRate);
+        // A note with no usable pitch is dropped rather than rendered: one NaN
+        // in the mix would silence the whole buffer, which is a bug that hides.
+        if (!Number.isFinite(note.pitch)) continue;
         out.events.push({
           track: trackIndex,
           startSample,

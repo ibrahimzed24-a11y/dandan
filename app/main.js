@@ -27,7 +27,8 @@ function createWindow() {
     }
   });
   win.once('ready-to-show', () => win.show());
-  win.loadFile(path.join(__dirname, 'src', 'daw', 'index.html'));
+  const view = process.env.DANDAN_VIEW === 'mix' ? '?view=mix' : '';
+  win.loadFile(path.join(__dirname, 'src', 'daw', 'index.html'), { search: view });
 }
 
 ipcMain.handle('save-wav', async (event, { suggestedName, bytes }) => {
@@ -40,6 +41,14 @@ ipcMain.handle('save-wav', async (event, { suggestedName, bytes }) => {
   await fs.writeFile(filePath, Buffer.from(bytes));
   const stat = await fs.stat(filePath);
   return { saved: true, path: filePath, size: stat.size };
+});
+
+// The headless self-test cannot answer a save dialog, so it writes where it is
+// told. Nothing in the app's own export path uses this.
+ipcMain.handle('save-wav-to', async (event, { path: out, bytes }) => {
+  await fs.writeFile(out, Buffer.from(bytes));
+  const stat = await fs.stat(out);
+  return { saved: true, path: out, size: stat.size };
 });
 
 // A headless screenshot mode, so the build can be looked at without a person at the
@@ -57,7 +66,8 @@ app.whenReady().then(async () => {
   // timeline to a WAV. The workflow runs this before it builds the dmg.
   if (process.env.DANDAN_DAW_TEST) {
     win.webContents.once('did-finish-load', async () => {
-      const result = await win.webContents.executeJavaScript('window.dandanDawSelfTest()');
+      const target = JSON.stringify(process.env.DANDAN_DAW_TEST);
+      const result = await win.webContents.executeJavaScript(`window.dandanDawSelfTest(${target})`);
       await fs.writeFile(process.env.DANDAN_DAW_TEST, Buffer.from(result.bytes));
       const stat = await fs.stat(process.env.DANDAN_DAW_TEST);
       console.log('DAWTEST', JSON.stringify({ ...result.info, path: process.env.DANDAN_DAW_TEST, size: stat.size }));

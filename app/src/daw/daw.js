@@ -1,76 +1,81 @@
-// The arrangement window. It owns the project document, draws it, and sends the
-// audio thread a compiled schedule. It keeps no clock of its own: the position
-// on screen comes from the worklet's frame count plus the audio context's own
-// elapsed time, so the playhead cannot drift away from the sound.
-import { compose, KEYS, SCALES } from '../engine.js';
+// The arrangement window, built to the GENESIS shell reference. It owns the
+// project document, draws it with the reference's own markup and classes, and
+// sends the audio thread a compiled schedule. No clock of its own: the position
+// on screen is the worklet's frame count plus the audio context's elapsed time.
+import { compose } from '../engine.js';
 import { compileProject, renderOffline, encodeWav16 } from '../audio/core.mjs';
 
 const $ = (id) => document.getElementById(id);
 
 const SAMPLE_RATE = 48000;
-const PX_PER_BEAT_BASE = 26;
-const TRACK_HEIGHT = 96;
-const BARS = 32;
+const BARS = 8;
+const TRACK_ROWS = 7;
 
 const state = {
-  key: 'A',
-  scale: 'natural_minor',
-  seed: 20261210,
-  bpm: 120,
-  timeSig: [4, 4],
-  click: true,
-  tracks: [],
-  pxPerBeat: PX_PER_BEAT_BASE,
-  playing: false,
-  position: 0,          // frames, as last reported by the worklet
-  reportContextTime: 0, // audio context time at that report
-  context: null,
-  node: null,
-  analyserL: null,
-  analyserR: null
+  key: 'A', scale: 'natural_minor', seed: 20261210, bpm: 120, timeSig: [4, 4],
+  click: true, tracks: [], selected: 3, playing: false,
+  position: 0, reportContextTime: 0,
+  context: null, node: null, analyserL: null, analyserR: null,
+  blockFrames: 128, lastRender: null, zoom: 1
 };
 
-// --- the project document ----------------------------------------------------
+const TRACK_META = [
+  { name: 'Drums', sub: 'perc', color: '#ff7a45' },
+  { name: 'Bass', sub: 'acid_bass', color: '#4cc9f0' },
+  { name: 'Arp', sub: 'pluck', color: '#8b7bff' },
+  { name: 'Melody', sub: 'warm_pad', color: '#f6c445' },
+  { name: 'Harmony', sub: 'warm_pad', color: '#4ade80' },
+  { name: 'Vox', sub: 'audio', color: '#f472b6' },
+  { name: 'FX', sub: 'audio', color: '#7dd3fc' }
+];
+
+// --- the project -------------------------------------------------------------
 
 function buildTracks() {
   const piece = compose({ key: state.key, scale: state.scale, bpm: state.bpm, seed: state.seed, bars: BARS });
-  const toNotes = (list, lengthBeats) => list.map((n) => ({
-    pitch: n.pitch,
-    startBeat: n.beat,
-    lengthBeats: n.length ?? lengthBeats,
-    velocity: n.velocity ?? 0.8
+  const toNotes = (list, len) => list.map((n) => ({
+    pitch: n.pitch, startBeat: n.beat, lengthBeats: n.length ?? len, velocity: n.velocity ?? 0.8
   }));
+  // Drum hits carry a kind, not a pitch, so they get the General MIDI notes the
+  // engine's voices expect: kick 36, snare 38, hat 42.
+  const DRUM_PITCH = { kick: 36, snare: 38, hat: 42 };
+  const withPitch = (hits) => hits.map((h) => ({ ...h, pitch: DRUM_PITCH[h.kind] ?? 36 }));
+  const drums = withPitch(piece.drums.filter((h) => h.kind === 'kick' || h.kind === 'snare'));
+  const hats = withPitch(piece.drums.filter((h) => h.kind === 'hat'));
 
-  const drums = piece.drums.filter((h) => h.kind === 'kick' || h.kind === 'snare');
-  const hats = piece.drums.filter((h) => h.kind === 'hat');
-
-  const tracks = [
-    { id: 'melody', name: 'MELODY', color: 'var(--track-a)', gain: 0.75, pan: -0.15, mute: false, solo: false,
-      clips: [{ startBeat: 0, lengthBeats: BARS * 4, name: 'melody', notes: toNotes(piece.melody, 0.5) }] },
-    { id: 'bass', name: 'BASS', color: 'var(--track-b)', gain: 0.85, pan: 0, mute: false, solo: false,
-      clips: [{ startBeat: 0, lengthBeats: BARS * 4, name: 'bass', notes: toNotes(piece.bass, 0.45) }] },
-    { id: 'drums', name: 'DRUMS', color: 'var(--track-c)', gain: 0.8, pan: 0.05, mute: false, solo: false,
-      clips: [{ startBeat: 0, lengthBeats: BARS * 4, name: 'drums', notes: toNotes(drums, 0.25) }] },
-    { id: 'hats', name: 'HATS', color: 'var(--track-d)', gain: 0.55, pan: 0.2, mute: false, solo: false,
-      clips: [{ startBeat: 0, lengthBeats: BARS * 4, name: 'hats', notes: toNotes(hats, 0.1) }] }
+  const layers = [
+    { notes: toNotes(drums, 0.25), gain: 0.78, pan: 0, segments: [[0, 8]] },
+    { notes: toNotes(piece.bass, 0.45), gain: 0.66, pan: 0, segments: [[0, 4], [4, 4]] },
+    { notes: toNotes(hats, 0.1), gain: 0.58, pan: -0.18, segments: [[0, 2], [2, 2], [4, 2], [6, 2]] },
+    { notes: toNotes(piece.melody, 0.5), gain: 0.52, pan: 0.22, segments: [[0, 4], [4, 4]] },
+    { notes: toNotes(piece.melody.slice().reverse(), 0.5), gain: 0.48, pan: 0, segments: [[0, 8]] },
+    { notes: toNotes(piece.melody.slice(0, Math.ceil(piece.melody.length / 2)), 0.5), gain: 0.44, pan: 0, segments: [[0, 4], [4, 2]] },
+    { notes: toNotes(hats.filter((_, i) => i % 3 === 0), 0.1), gain: 0.40, pan: 0.35, segments: [[2, 2], [6, 2]] }
   ];
-  return tracks;
+
+  return layers.map((layer, i) => ({
+    id: TRACK_META[i].name.toLowerCase(),
+    ...TRACK_META[i],
+    gain: layer.gain, pan: layer.pan, mute: false, solo: false, arm: false,
+    segments: layer.segments,
+    notes: layer.notes
+  }));
 }
 
 function project() {
   return {
-    bpm: state.bpm,
-    timeSig: state.timeSig,
-    bars: BARS,
+    bpm: state.bpm, timeSig: state.timeSig, bars: BARS,
     click: state.click ? { gain: 0.22 } : null,
     master: { gain: 0.9 },
     tracks: state.tracks.map((t) => ({
-      id: t.id,
-      gain: t.gain,
-      pan: t.pan,
-      mute: t.mute,
-      solo: t.solo,
-      clips: t.clips
+      id: t.id, gain: t.gain, pan: t.pan, mute: t.mute, solo: t.solo,
+      clips: t.segments.map(([start, length]) => ({
+        startBeat: start * state.timeSig[0],
+        lengthBeats: length * state.timeSig[0],
+        notes: t.notes
+          .filter((n) => n.startBeat >= start * state.timeSig[0] && n.startBeat < (start + length) * state.timeSig[0])
+          .map((n) => ({ ...n, startBeat: n.startBeat - start * state.timeSig[0] }))
+      }))
     }))
   };
 }
@@ -85,35 +90,30 @@ function post(type) {
 async function startAudio() {
   const context = new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: 'interactive' });
   await context.audioWorklet.addModule('../audio/worklet.mjs');
-  const node = new AudioWorkletNode(context, 'dandan', {
-    numberOfInputs: 0,
-    numberOfOutputs: 1,
-    outputChannelCount: [2]
-  });
+  const node = new AudioWorkletNode(context, 'dandan', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
   const splitter = context.createChannelSplitter(2);
   const analyserL = context.createAnalyser();
   const analyserR = context.createAnalyser();
-  analyserL.fftSize = 512;
-  analyserR.fftSize = 512;
+  analyserL.fftSize = 1024;
+  analyserR.fftSize = 1024;
   node.connect(splitter);
   splitter.connect(analyserL, 0);
   splitter.connect(analyserR, 1);
   node.connect(context.destination);
 
   node.port.onmessage = (e) => {
-    const msg = e.data;
-    if (msg.type === 'position') {
-      state.position = msg.frame;
-      state.reportContextTime = msg.contextTime;
-      state.playing = msg.playing;
-      setPlayButton(state.playing);
-    } else if (msg.type === 'ended') {
+    const m = e.data;
+    if (m.type === 'position') {
+      state.position = m.frame;
+      state.reportContextTime = m.contextTime;
+      state.playing = m.playing;
+      $('btn-play').classList.toggle('on', state.playing);
+    } else if (m.type === 'ended') {
       state.playing = false;
       state.position = 0;
-      setPlayButton(false);
-      status('end of timeline');
-    } else if (msg.type === 'started' || msg.type === 'seeked') {
-      state.position = msg.position;
+      $('btn-play').classList.remove('on');
+    } else if (m.type === 'started' || m.type === 'seeked') {
+      state.position = m.position;
     }
   };
 
@@ -122,265 +122,361 @@ async function startAudio() {
   state.analyserL = analyserL;
   state.analyserR = analyserR;
   post('project');
+  drawStatus();
 }
 
-// The frame the listener is hearing right now: the last reported frame plus the
-// audio clock's own advance since that report. Never a counter of our own.
 function currentFrame() {
   if (!state.context) return 0;
   if (!state.playing) return state.position;
   const elapsed = state.context.currentTime - state.reportContextTime;
   return state.position + Math.max(0, elapsed) * SAMPLE_RATE;
 }
-
-// --- transport ---------------------------------------------------------------
-
-function setPlayButton(on) {
-  $('btn-play').classList.toggle('on', on);
-}
+const samplesPerBeat = () => (60 / state.bpm) * SAMPLE_RATE;
+const totalBeats = () => BARS * state.timeSig[0];
 
 function play() {
   if (!state.node) return;
   state.context.resume();
   state.node.port.postMessage({ type: 'play' });
   state.playing = true;
-  setPlayButton(true);
+  $('btn-play').classList.add('on');
 }
-
 function stop() {
   if (!state.node) return;
   state.node.port.postMessage({ type: 'stop' });
   state.playing = false;
-  setPlayButton(false);
+  $('btn-play').classList.remove('on');
 }
-
 function seekTo(frame) {
   if (!state.node) return;
-  const clamped = Math.max(0, Math.min(frame, totalFrames()));
+  const clamped = Math.max(0, Math.min(frame, totalBeats() * samplesPerBeat()));
   state.node.port.postMessage({ type: 'seek', position: clamped });
   state.position = clamped;
   state.reportContextTime = state.context ? state.context.currentTime : 0;
-  drawPlayhead(clamped);
+  drawPlayhead();
 }
 
-const totalFrames = () => BARS * state.timeSig[0] * (60 / state.bpm) * SAMPLE_RATE;
-const samplesPerBeat = () => (60 / state.bpm) * SAMPLE_RATE;
+// --- arrangement -------------------------------------------------------------
 
-// --- drawing -----------------------------------------------------------------
-
-function drawRuler() {
-  const ruler = $('ruler');
-  ruler.innerHTML = '';
-  const pxPerBar = state.pxPerBeat * state.timeSig[0];
-  for (let bar = 0; bar < BARS; bar++) {
+function drawTracks() {
+  $('track-count').textContent = String(state.tracks.length);
+  const col = $('col');
+  [...col.querySelectorAll('.trk')].forEach((el) => el.remove());
+  state.tracks.forEach((t, i) => {
     const el = document.createElement('div');
-    el.className = 'bar';
-    el.style.left = `${bar * pxPerBar}px`;
-    el.textContent = String(bar + 1).padStart(3, '0');
-    ruler.appendChild(el);
+    el.className = 'trk';
+    const pct = Math.round(t.gain * 100);
+    el.innerHTML = `
+      <span class="cbar" style="background:${t.color};color:${t.color}"></span>
+      <div class="tinfo"><div class="tname">${t.name}</div><div class="tsub">${t.sub}</div></div>
+      <div class="tmeter"></div>
+      <div class="trow2">
+        <div class="tctl">
+          <b class="tb-btn m${t.mute ? ' on' : ''}" data-i="${i}" data-k="mute">M</b>
+          <b class="tb-btn s${t.solo ? ' on' : ''}" data-i="${i}" data-k="solo">S</b>
+          <b class="tb-btn r" title="Record arm is not in this build">R</b>
+        </div>
+        <div class="knob sm"><i style="transform:rotate(${Math.round(t.pan * 135)}deg)"></i></div>
+        <div class="tfader"><span class="fill" style="width:${pct}%"></span><span class="cap" style="left:${pct}%"></span></div>
+      </div>`;
+    el.addEventListener('click', (e) => {
+      if (e.target.classList.contains('tb-btn')) return;
+      state.selected = i;
+      drawTracks(); drawRoll(); drawMixer();
+    });
+    col.appendChild(el);
+  });
+
+  col.querySelectorAll('.tb-btn[data-k]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const t = state.tracks[Number(b.dataset.i)];
+      if (b.dataset.k === 'mute') t.mute = !t.mute; else t.solo = !t.solo;
+      drawTracks(); drawMixer(); post('project');
+    });
+  });
+}
+
+function clipPath(notes, startBeat, lengthBeats) {
+  // The clip's own notes, drawn as a waveform: for each column, the pitch and
+  // velocity envelope of whatever sounds at that moment.
+  const cols = 100;
+  const rel = notes.filter((n) => n.startBeat >= startBeat && n.startBeat < startBeat + lengthBeats);
+  const lo = new Array(cols).fill(0.5);
+  const hi = new Array(cols).fill(0.5);
+  for (const n of rel) {
+    const x0 = Math.floor(((n.startBeat - startBeat) / lengthBeats) * cols);
+    const x1 = Math.max(x0 + 1, Math.ceil(((n.startBeat - startBeat + n.lengthBeats) / lengthBeats) * cols));
+    const h = Math.max(0.08, Math.min(1, n.velocity));
+    for (let x = Math.max(0, x0); x < Math.min(cols, x1); x++) {
+      lo[x] = Math.min(lo[x], 0.5 - h / 2);
+      hi[x] = Math.max(hi[x], 0.5 + h / 2);
+    }
   }
+  const top = [], bot = [];
+  for (let i = 0; i < cols; i++) {
+    const x = (i / (cols - 1)) * 100;
+    top.push(`${x.toFixed(2)},${(15 - hi[i] * 14).toFixed(2)}`);
+    bot.push(`${x.toFixed(2)},${(15 - lo[i] * 14).toFixed(2)}`);
+  }
+  return 'M' + top.join(' L') + ' L' + bot.reverse().join(' L') + ' Z';
 }
 
 function drawLanes() {
-  const timeline = $('timeline');
-  [...timeline.querySelectorAll('.lane, .clip')].forEach((el) => el.remove());
-  const pxPerBar = state.pxPerBeat * state.timeSig[0];
-  state.tracks.forEach((track, i) => {
+  const lanes = $('lanes');
+  [...lanes.querySelectorAll('.lane')].forEach((el) => el.remove());
+  const barw = $('tl').getBoundingClientRect().width / BARS;
+
+  state.tracks.forEach((t) => {
     const lane = document.createElement('div');
     lane.className = 'lane';
-    lane.style.top = `${i * TRACK_HEIGHT}px`;
-    lane.style.height = `${TRACK_HEIGHT}px`;
-    timeline.appendChild(lane);
-
-    for (const clip of track.clips) {
-      const el = document.createElement('div');
-      el.className = 'clip';
-      el.style.top = `${i * TRACK_HEIGHT + 9}px`;
-      el.style.height = `${TRACK_HEIGHT - 18}px`;
-      el.style.left = `${clip.startBeat * state.pxPerBeat}px`;
-      el.style.width = `${clip.lengthBeats * state.pxPerBeat}px`;
-      el.style.background = `linear-gradient(180deg, rgba(255,255,255,0.35), rgba(255,255,255,0) 45%), linear-gradient(180deg, ${track.color}, ${track.color} 55%, rgba(0,0,0,0.45))`;
-      el.style.borderColor = 'rgba(0,0,0,0.75)';
-      el.innerHTML = `<div class="clip-name">${clip.name}</div>`;
-      const notesEl = document.createElement('div');
-      notesEl.className = 'notes';
-      const pitches = clip.notes.map((n) => n.pitch);
-      const lo = Math.min(...pitches, 60);
-      const hi = Math.max(...pitches, 72);
-      for (const note of clip.notes) {
-        const bar = document.createElement('i');
-        bar.style.left = `${(note.startBeat - clip.startBeat) * state.pxPerBeat}px`;
-        bar.style.width = `${Math.max(3, note.lengthBeats * state.pxPerBeat - 1)}px`;
-        const rel = (note.pitch - lo) / Math.max(1, hi - lo);
-        bar.style.bottom = `${rel * 100}%`;
-        notesEl.appendChild(bar);
-      }
-      el.appendChild(notesEl);
-      timeline.appendChild(el);
-    }
-  });
-  timeline.style.setProperty('--beat-w', `${state.pxPerBeat}px`);
-}
-
-function drawHeaders() {
-  const host = $('track-headers');
-  host.innerHTML = '<div class="spacer"></div>';
-  state.tracks.forEach((track, i) => {
-    const el = document.createElement('div');
-    el.className = 'th';
-    el.style.height = `${TRACK_HEIGHT}px`;
-    el.innerHTML = `
-      <div class="th-top">
-        <div class="num">${i + 1}</div>
-        <div class="name">${track.name}</div>
-        <div class="toggles">
-          <button class="mini mute ${track.mute ? 'on' : ''}" data-track="${i}" data-kind="mute">M</button>
-          <button class="mini solo ${track.solo ? 'on' : ''}" data-track="${i}" data-kind="solo">S</button>
-        </div>
-      </div>
-      <div class="fader">
-        <span class="fader-label">LVL</span>
-        <input type="range" min="0" max="100" value="${Math.round(track.gain * 100)}" data-track="${i}" data-kind="gain" />
-        <span class="fader-value">${Math.round(track.gain * 100)}</span>
+    const clips = t.segments.map(([start, length]) => {
+      const left = `calc(${(start / BARS) * 100}% + 1px)`;
+      const width = `calc(${(length / BARS) * 100}% - 3px)`;
+      const label = length > 1 ? `${t.name} · ${start + 1}–${start + length}` : `${t.name} · ${start + 1}`;
+      const startBeat = start * state.timeSig[0];
+      const lenBeats = length * state.timeSig[0];
+      return `<div class="clip" style="--c:${t.color};left:${left};width:${width}">
+        <span class="cbar2"></span><span class="cname">${label}</span>
+        <svg viewBox="0 0 100 30" preserveAspectRatio="none"><path d="${clipPath(t.notes, startBeat, lenBeats)}"/></svg>
       </div>`;
-    host.appendChild(el);
+    }).join('');
+    lane.innerHTML = clips;
+    lanes.insertBefore(lane, $('grid'));
   });
 
-  host.querySelectorAll('.mini').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const track = state.tracks[Number(btn.dataset.track)];
-      if (btn.dataset.kind === 'mute') track.mute = !track.mute;
-      else track.solo = !track.solo;
-      drawHeaders();
-      drawMixer();
-      post('project');
-    });
-  });
-  host.querySelectorAll('input[data-kind="gain"]').forEach((input) => {
-    input.addEventListener('input', () => {
-      state.tracks[Number(input.dataset.track)].gain = Number(input.value) / 100;
-      drawMixer();
-      post('project');
-    });
-  });
+  const grid = $('grid');
+  grid.style.backgroundImage =
+    `repeating-linear-gradient(to right, rgba(255,255,255,.10) 0 1px, transparent 1px ${barw.toFixed(1)}px),` +
+    `repeating-linear-gradient(to right, rgba(255,255,255,.04) 0 1px, transparent 1px ${(barw / 4).toFixed(2)}px),` +
+    `repeating-linear-gradient(to bottom, rgba(0,0,0,.35) 0 1px, transparent 1px 70px)`;
+  $('tl').style.setProperty('--barw', `${barw.toFixed(1)}px`);
+
+  const ruler = $('ruler');
+  [...ruler.querySelectorAll('.barnum')].forEach((el) => el.remove());
+  for (let b = 1; b <= BARS + 1; b++) {
+    const span = document.createElement('span');
+    span.className = 'barnum';
+    span.style.left = `calc(var(--barw) * ${b - 1} + 6px)`;
+    span.textContent = String(b);
+    ruler.insertBefore(span, ruler.querySelector('.zoom'));
+  }
+  $('loopband').style.width = '100%';
+  drawPlayhead();
 }
 
-function drawMixer() {
-  const host = $('mixer');
-  host.innerHTML = '';
-  state.tracks.forEach((track, i) => {
-    const strip = document.createElement('div');
-    strip.className = 'strip';
-    strip.innerHTML = `
-      <div class="strip-name">${track.name}</div>
-      <div class="strip-body">
-        <div class="fader-col">
-          <input class="vertical" type="range" min="0" max="100" value="${Math.round(track.gain * 100)}" data-track="${i}" data-kind="gain" />
-          <span class="label">LEVEL</span>
-        </div>
-        <div class="pan">
-          <input type="range" min="-100" max="100" value="${Math.round(track.pan * 100)}" data-track="${i}" data-kind="pan" />
-          <span class="label">PAN</span>
-          <div class="btns">
-            <button class="mini mute ${track.mute ? 'on' : ''}" data-track="${i}" data-kind="mute">M</button>
-            <button class="mini solo ${track.solo ? 'on' : ''}" data-track="${i}" data-kind="solo">S</button>
-          </div>
-        </div>
-      </div>`;
-    host.appendChild(strip);
-  });
+function drawPlayhead() {
+  const frame = currentFrame();
+  const pct = (frame / (totalBeats() * samplesPerBeat())) * 100;
+  $('playhead').style.left = `${Math.min(100, Math.max(0, pct))}%`;
 
-  const master = document.createElement('div');
-  master.className = 'strip master';
-  master.innerHTML = `
-    <div class="strip-name">MASTER</div>
-    <div class="strip-body">
-      <div class="fader-col">
-        <input class="vertical" type="range" min="0" max="100" value="90" disabled />
-        <span class="label">LEVEL</span>
-      </div>
-      <div class="pan">
-        <span class="value" id="master-peak">-inf</span>
-        <span class="label">PEAK</span>
-      </div>
-    </div>`;
-  host.appendChild(master);
-
-  host.querySelectorAll('input[data-kind]').forEach((input) => {
-    input.addEventListener('input', () => {
-      const track = state.tracks[Number(input.dataset.track)];
-      if (input.dataset.kind === 'gain') track.gain = Number(input.value) / 100;
-      else track.pan = Number(input.value) / 100;
-      post('project');
-    });
-  });
-  host.querySelectorAll('.mini').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const track = state.tracks[Number(btn.dataset.track)];
-      if (btn.dataset.kind === 'mute') track.mute = !track.mute;
-      else track.solo = !track.solo;
-      drawHeaders();
-      drawMixer();
-      post('project');
-    });
-  });
-}
-
-function drawPlayhead(frame = currentFrame()) {
-  const px = (frame / samplesPerBeat()) * state.pxPerBeat;
-  $('playhead').style.left = `${px}px`;
   const beats = frame / samplesPerBeat();
   const bar = Math.floor(beats / state.timeSig[0]) + 1;
   const beat = Math.floor(beats % state.timeSig[0]) + 1;
-  const tick = Math.floor(((beats % 1) * 960));
-  $('pos-bar').textContent = String(bar).padStart(3, '0');
-  $('pos-beat').textContent = String(beat);
-  $('pos-tick').textContent = String(tick).padStart(3, '0');
+  const tick = Math.floor((beats % 1) * 960);
+  $('position').textContent = `${String(bar).padStart(3, '0')} . ${String(beat).padStart(2, '0')} . ${String(tick).padStart(3, '0')}`;
+  const s = frame / SAMPLE_RATE;
+  $('time').textContent = `${Math.floor(s / 60)}:${(s % 60).toFixed(3).padStart(6, '0')}`;
 }
+
+// --- piano roll --------------------------------------------------------------
+
+const PR_W = 1368, PR_H = 226, ROLL_BARS = 2;
+const WHITE = new Set([0, 2, 4, 5, 7, 9, 11]);
+
+function drawRoll() {
+  const track = state.tracks[state.selected];
+  const perBar = state.timeSig[0];
+  const from = 0, to = ROLL_BARS * perBar;
+  const notes = track ? track.notes.filter((n) => n.startBeat < to) : [];
+  const pitches = notes.map((n) => n.pitch);
+  const lo = Math.min(...(pitches.length ? pitches : [60])) - 3;
+  const hi = Math.max(...(pitches.length ? pitches : [72])) + 3;
+  // The roll shows a readable window of pitches, not 56 rows of 4 px: the range
+  // is anchored on the highest note and clamped, so a drum track with a wide
+  // spread still draws notes you can see and click.
+  const rows = Math.min(36, hi - lo + 1);
+  const rowH = PR_H / rows;
+  const top = hi;
+
+  $('chip-track').textContent = track ? `${track.name} · ${track.sub}` : '-';
+  $('chip-bars').textContent = `bars 1–${ROLL_BARS}`;
+
+  const keys = $('roll-keys');
+  keys.innerHTML = '';
+  for (let p = hi; p > hi - rows; p--) {
+    const el = document.createElement('div');
+    el.className = `key ${WHITE.has(p % 12) ? 'wkey' : 'bkey'}`;
+    el.style.height = `${rowH.toFixed(2)}px`;
+    el.innerHTML = `<span>${p % 12 === 0 ? 'C' + (Math.floor(p / 12) - 1) : ''}</span>`;
+    keys.appendChild(el);
+  }
+  $('roll-rows').style.backgroundImage = `repeating-linear-gradient(to bottom, rgba(255,255,255,.045) 0 1px, transparent 1px ${rowH.toFixed(2)}px)`;
+  $('roll-cols').style.backgroundImage =
+    `repeating-linear-gradient(to right, rgba(255,255,255,.085) 0 1px, transparent 1px ${(PR_W / ROLL_BARS).toFixed(2)}px),` +
+    `repeating-linear-gradient(to right, rgba(255,255,255,.03) 0 1px, transparent 1px ${(PR_W / ROLL_BARS / 4).toFixed(2)}px)`;
+
+  const host = $('roll-notes');
+  host.innerHTML = '';
+  const vel = $('roll-vel');
+  vel.innerHTML = '';
+  for (const n of notes) {
+    const x = (n.startBeat / to) * 100;
+    const w = Math.max(0.4, (n.lengthBeats / to) * 100);
+    const y = (top - n.pitch) * rowH + 1;
+    if (y < -rowH || y > PR_H) continue;
+    const op = 0.55 + Math.min(1, n.velocity) * 0.45;
+    const note = document.createElement('i');
+    note.className = 'note';
+    note.style.cssText = `left:${x}%;top:${y.toFixed(2)}px;width:${w}%;height:${Math.max(4, rowH - 2).toFixed(2)}px;background:linear-gradient(#bdb2ff,#7a66f2);opacity:${op.toFixed(2)}`;
+    host.appendChild(note);
+
+    const bar = document.createElement('i');
+    bar.style.cssText = `left:${x}%;height:${(Math.min(1, n.velocity) * 34 + 3).toFixed(1)}px;width:${Math.max(0.3, w * 0.55).toFixed(2)}%`;
+    vel.appendChild(bar);
+  }
+}
+
+// --- mixer -------------------------------------------------------------------
+
+function drawMixer() {
+  const strips = $('strips');
+  strips.innerHTML = '';
+  $('chip-strips').textContent = `${state.tracks.length} strips`;
+  document.querySelector('.mixer').style.setProperty('--strips', String(state.tracks.length));
+
+  state.tracks.forEach((t, i) => {
+    const pct = Math.round(t.gain * 100);
+    const db = t.gain > 0 ? (20 * Math.log10(t.gain)).toFixed(1) : '-inf';
+    const el = document.createElement('div');
+    el.className = 'strip';
+    el.innerHTML = `
+      <div class="shead" style="--c:${t.color}"><span class="sname">${t.name}</span><span class="sout">master</span></div>
+      <div class="ins"><span class="slot">${t.sub}</span><span class="slot empty">empty</span></div>
+      <div class="knob"><i style="transform:rotate(${Math.round(t.pan * 135)}deg)"></i></div>
+      <div class="sbody">
+        <div class="meter2"></div>
+        <div class="vfader"><span class="fill" style="height:${pct}%"></span><span class="cap" style="bottom:calc(${pct}% - 6px)"></span></div>
+      </div>
+      <div class="sbtns"><b class="m${t.mute ? ' on' : ''}" data-i="${i}" data-k="mute">M</b><b class="s${t.solo ? ' on' : ''}" data-i="${i}" data-k="solo">S</b></div>
+      <div class="sdb">${db} dB</div>`;
+    strips.appendChild(el);
+  });
+
+  const masterPct = 90;
+  const master = document.createElement('div');
+  master.className = 'strip is-master';
+  master.innerHTML = `
+    <div class="shead" style="--c:#d7dbe2"><span class="sname">Master</span><span class="sout">out</span></div>
+    <div class="ins"><span class="slot">limiter</span><span class="slot empty">empty</span></div>
+    <div class="knob"><i style="transform:rotate(0deg)"></i></div>
+    <div class="sbody">
+      <div class="meter2"><span id="ms-l"></span><span id="ms-r"></span></div>
+      <div class="vfader"><span class="fill" style="height:${masterPct}%"></span><span class="cap" style="bottom:calc(${masterPct}% - 6px)"></span></div>
+    </div>
+    <div class="sbtns"><b>M</b><b>S</b></div>
+    <div class="sdb" id="master-strip-db">-inf dB</div>`;
+  strips.appendChild(master);
+
+  strips.querySelectorAll('.sbtns b[data-k]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const t = state.tracks[Number(b.dataset.i)];
+      if (b.dataset.k === 'mute') t.mute = !t.mute; else t.solo = !t.solo;
+      drawMixer(); drawTracks(); post('project');
+    });
+  });
+
+  drawInspector();
+}
+
+function drawInspector() {
+  const t = state.tracks[state.selected];
+  const r = state.lastRender;
+  const row = (k, v) => `<div class="irow"><span class="k">${k}</span><span>${v}</span></div>`;
+  $('inspector').innerHTML = `
+    <h4>Selected · ${t ? t.name : 'none'}</h4>
+    ${row('Voice', t ? t.sub : '-')}
+    ${row('Output', '<span class="pill">master</span><span class="pill">post-fader</span>')}
+    ${row('Notes', t ? t.notes.length : 0)}
+    ${row('Level', t && t.gain > 0 ? (20 * Math.log10(t.gain)).toFixed(1) + ' dB' : '-inf dB')}
+    <h4>Meter · whole file</h4>
+    ${row('Peak', r ? r.peak.toFixed(2) + ' dBFS' : 'not rendered yet')}
+    ${row('RMS', r ? r.rms.toFixed(2) + ' dBFS' : 'not rendered yet')}
+    ${row('Clips', r ? String(r.clips) : '-')}
+    ${row('Correlation', r ? r.correlation.toFixed(3) : '-')}
+    <h4>Engine</h4>
+    ${row('Render', r ? r.seconds.toFixed(3) + ' s' : '-')}
+    ${row('Frames', r ? String(r.frames) : '-')}`;
+}
+
+function drawStatus() {
+  $('st-rate').textContent = `${(SAMPLE_RATE / 1000).toFixed(0)} kHz`;
+  $('st-buffer').textContent = `buffer ${state.blockFrames}`;
+  $('st-bars').textContent = `${BARS} bars · ${state.bpm.toFixed(2)} BPM`;
+  $('st-key').textContent = `${state.key} ${state.scale.replace('_', ' ')}`;
+  $('st-seed').textContent = `seed ${state.seed}`;
+  $('st-render').textContent = state.lastRender ? `engine render ${state.lastRender.seconds.toFixed(3)} s` : 'engine render -';
+}
+
+// --- meters (measured only) --------------------------------------------------
 
 function drawMeters() {
   if (!state.analyserL) return;
-  const bufL = new Float32Array(state.analyserL.fftSize);
-  const bufR = new Float32Array(state.analyserR.fftSize);
-  state.analyserL.getFloatTimeDomainData(bufL);
-  state.analyserR.getFloatTimeDomainData(bufR);
-  const peakOf = (b) => {
-    let m = 0;
-    for (let i = 0; i < b.length; i++) m = Math.max(m, Math.abs(b[i]));
-    return m;
-  };
-  const toPct = (v) => Math.max(0, Math.min(1, (20 * Math.log10(v || 1e-6) + 60) / 60)) * 100;
-  const pl = peakOf(bufL);
-  const pr = peakOf(bufR);
-  $('meter-l').style.height = `${toPct(pl)}%`;
-  $('meter-r').style.height = `${toPct(pr)}%`;
-  const masterPeak = $('master-peak');
-  if (masterPeak) masterPeak.textContent = Math.max(pl, pr) > 0 ? `${(20 * Math.log10(Math.max(pl, pr))).toFixed(1)} dB` : '-inf';
+  const bl = new Float32Array(state.analyserL.fftSize);
+  const br = new Float32Array(state.analyserR.fftSize);
+  state.analyserL.getFloatTimeDomainData(bl);
+  state.analyserR.getFloatTimeDomainData(br);
+  const peak = (b) => { let m = 0; for (let i = 0; i < b.length; i++) m = Math.max(m, Math.abs(b[i])); return m; };
+  const pl = peak(bl), pr = peak(br);
+  const pct = (v) => Math.max(0, Math.min(1, (20 * Math.log10(v || 1e-6) + 60) / 60)) * 100;
+  $('ladder-l').style.width = `${pct(pl)}%`;
+  $('ladder-r').style.width = `${pct(pr)}%`;
+  const msL = $('ms-l'), msR = $('ms-r');
+  if (msL) msL.style.height = `${pct(pl)}%`;
+  if (msR) msR.style.height = `${pct(pr)}%`;
+  const db = Math.max(pl, pr) > 1e-5 ? 20 * Math.log10(Math.max(pl, pr)) : null;
+  $('master-db').innerHTML = db === null ? '-inf <small>dBFS</small>' : `${db.toFixed(1)} <small>dBFS</small>`;
+  const mdb = $('master-strip-db');
+  if (mdb) mdb.textContent = db === null ? '-inf dB' : `${db.toFixed(1)} dB`;
 }
 
-function frame() {
+function loop() {
   drawPlayhead();
   drawMeters();
-  requestAnimationFrame(frame);
-}
-
-function status(text) {
-  $('status').textContent = text;
+  requestAnimationFrame(loop);
 }
 
 // --- export ------------------------------------------------------------------
 
-async function exportWav() {
-  status('rendering the timeline...');
+function measure(left, right) {
+  let peak = 0, sum = 0, clips = 0, lr = 0, ll = 0, rr = 0;
+  for (let i = 0; i < left.length; i++) {
+    const l = left[i], r = right[i];
+    peak = Math.max(peak, Math.abs(l), Math.abs(r));
+    sum += l * l + r * r;
+    if (Math.abs(l) >= 0.999 || Math.abs(r) >= 0.999) clips++;
+    lr += l * r; ll += l * l; rr += r * r;
+  }
+  const rms = Math.sqrt(sum / (left.length * 2));
+  const correlation = ll > 0 && rr > 0 ? lr / Math.sqrt(ll * rr) : 0;
+  return {
+    peak: peak > 0 ? 20 * Math.log10(peak) : -Infinity,
+    rms: rms > 0 ? 20 * Math.log10(rms) : -Infinity,
+    clips, correlation, frames: left.length
+  };
+}
+
+async function exportWav({ to = null } = {}) {
+  const started = performance.now();
   const schedule = compileProject(project(), SAMPLE_RATE);
   const { left, right } = renderOffline(schedule);
+  const seconds = (performance.now() - started) / 1000;
   const bytes = encodeWav16(left, right, SAMPLE_RATE);
-  const result = await window.dandan.saveWav('dandan-mix.wav', Array.from(bytes));
-  if (result && result.saved) {
-    status(`wrote ${result.path} (${result.size} bytes)`);
-  } else {
-    status('export cancelled');
-  }
+  state.lastRender = { ...measure(left, right), seconds };
+  drawStatus(); drawInspector();
+  const result = to
+    ? await window.dandan.saveWavTo(to, Array.from(bytes))
+    : await window.dandan.saveWav('dandan-mix.wav', Array.from(bytes));
+  if (result && result.saved) $('st-bars').textContent = `${BARS} bars · wrote ${result.size} bytes`;
   return bytes;
 }
 
@@ -390,87 +486,75 @@ function wire() {
   $('btn-play').addEventListener('click', () => (state.playing ? stop() : play()));
   $('btn-stop').addEventListener('click', stop);
   $('btn-start').addEventListener('click', () => seekTo(0));
-  $('btn-back').addEventListener('click', () => seekTo(currentFrame() - 4 * samplesPerBeat()));
-  $('btn-fwd').addEventListener('click', () => seekTo(currentFrame() + 4 * samplesPerBeat()));
-
   $('tempo').addEventListener('change', (e) => {
-    const bpm = Math.max(40, Math.min(300, Number(e.target.value) || 120));
-    state.bpm = bpm;
-    // A tempo change while playing recompiles in the worklet and re-primes at the
-    // current frame, so the change lands on the bar line and nothing jumps.
+    state.bpm = Math.max(40, Math.min(300, Number(e.target.value) || 120));
     post('tempo');
-    drawRuler();
-    drawLanes();
-    status(`tempo ${bpm} bpm`);
+    drawLanes(); drawRoll(); drawStatus();
   });
-
   $('btn-click').addEventListener('click', () => {
     state.click = !state.click;
-    $('btn-click').setAttribute('aria-pressed', String(state.click));
+    $('btn-click').classList.toggle('on', state.click);
     post('project');
-    status(state.click ? 'click on' : 'click off');
+  });
+  $('btn-export').addEventListener('click', () => exportWav());
+  $('signature').textContent = `${state.timeSig[0]} / ${state.timeSig[1]}`;
+
+  document.querySelectorAll('.tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      const view = tab.dataset.view;
+      $('drawer-roll').classList.toggle('on', view === 'roll');
+      $('drawer-mix').classList.toggle('on', view === 'mix');
+      if (view === 'mix') drawMixer();
+    });
   });
 
-  $('btn-export').addEventListener('click', () => exportWav());
-
-  const seekFromEvent = (e) => {
-    const rect = $('timeline').getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const beats = x / state.pxPerBeat;
-    seekTo(beats * samplesPerBeat());
+  const seekFrom = (e) => {
+    const rect = $('lanes').getBoundingClientRect();
+    seekTo(((e.clientX - rect.left) / rect.width) * totalBeats() * samplesPerBeat());
   };
-  $('timeline').addEventListener('mousedown', seekFromEvent);
-  $('ruler').addEventListener('mousedown', seekFromEvent);
-
-  window.addEventListener('wheel', (e) => {
-    if (!e.ctrlKey && !e.metaKey) return;
-    e.preventDefault();
-    state.pxPerBeat = Math.max(8, Math.min(120, state.pxPerBeat * (e.deltaY < 0 ? 1.1 : 0.9)));
-    drawRuler();
-    drawLanes();
-    drawPlayhead();
-  }, { passive: false });
+  $('lanes').addEventListener('mousedown', seekFrom);
+  $('ruler').addEventListener('mousedown', (e) => {
+    if (e.target.classList.contains('zoom') || e.target.closest('.zoom')) return;
+    seekFrom(e);
+  });
 
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'Space') {
-      e.preventDefault();
-      state.playing ? stop() : play();
-    }
+    if (e.code === 'Space') { e.preventDefault(); state.playing ? stop() : play(); }
     if (e.code === 'Home') seekTo(0);
   });
 }
 
-// --- boot --------------------------------------------------------------------
-
-export async function boot() {
+async function boot() {
+  // ?view=mix opens the drawer on the mixer, which the build uses for its picture.
+  const wantMix = new URLSearchParams(location.search).get('view') === 'mix';
+  if (wantMix) {
+    $('drawer-roll').classList.remove('on');
+    $('drawer-mix').classList.add('on');
+  }
   state.tracks = buildTracks();
-  drawRuler();
-  drawHeaders();
+  drawTracks();
   drawLanes();
+  drawRoll();
   drawMixer();
+  drawStatus();
   wire();
   await startAudio();
-  requestAnimationFrame(frame);
-  status(`${BARS} bars, ${state.tracks.length} tracks, ready`);
+  requestAnimationFrame(loop);
 }
 
-// A headless path for the build: open, play, export, report what happened.
-window.dandanDawSelfTest = async () => {
+window.dandanDawSelfTest = async (writeTo = null) => {
   if (!state.node) await startAudio();
   seekTo(0);
   play();
   await new Promise((r) => setTimeout(r, 1200));
   const playedTo = currentFrame();
   stop();
-  const bytes = await exportWav();
+  const bytes = await exportWav({ to: writeTo });
   return {
     info: {
-      bars: BARS,
-      tracks: state.tracks.length,
-      bpm: state.bpm,
-      playedToFrame: Math.round(playedTo),
-      sampleRate: SAMPLE_RATE,
-      wavBytes: bytes.length
+      bars: BARS, tracks: state.tracks.length, bpm: state.bpm,
+      playedToFrame: Math.round(playedTo), sampleRate: SAMPLE_RATE,
+      wavBytes: bytes.length, render: state.lastRender
     },
     bytes: Array.from(bytes)
   };
