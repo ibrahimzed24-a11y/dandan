@@ -608,3 +608,10 @@ as working elsewhere in the repository.
     The per-track meters are measured from the track buffers, but only while the worklet is
     running, so they read zero when stopped. The window is built for 1440x900 and holds at
     1180x720; below that it does not reflow.
+
+95. **Projects are saved and undone, but not yet portable or versioned beyond a number.**
+    A project is plain JSON with `version: 2` in it, and there is no migration path: a file
+    written by a future version with a different shape will be refused rather than upgraded.
+    Undo holds the last 100 steps and is memory-only, so it is lost when the app quits.
+    Autosave writes one file per user, so two windows would fight over it. Audio tracks,
+    recording, automation, inserts and sends are still absent, as item 94 says.

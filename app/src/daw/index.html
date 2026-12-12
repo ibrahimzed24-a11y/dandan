@@ -18,6 +18,13 @@
     <div class="lcd big"><span class="lbl">Position</span><span class="val" id="position">001 . 01 . 000</span></div>
     <div class="lcd time"><span class="lbl">Time</span><span class="val" id="time">0:00.000</span></div>
     <div class="divider"></div>
+    <div class="filegroup">
+      <span class="chip" id="btn-save" title="Save project (Cmd S)">SAVE</span>
+      <span class="chip" id="btn-open" title="Open project (Cmd O)">OPEN</span>
+      <span class="chip off" id="btn-undo" title="Undo (Cmd Z)">UNDO</span>
+      <span class="chip off" id="btn-redo" title="Redo (Shift Cmd Z)">REDO</span>
+    </div>
+    <div class="divider"></div>
     <div class="toggle on" id="btn-click">METRO</div>
     <div class="toggle" id="btn-export">EXPORT WAV</div>
     <div class="spacer"></div>
@@ -93,7 +100,7 @@
     <span id="st-buffer">buffer -</span>
     <span id="st-bars">- bars</span>
     <span id="st-key">-</span>
-    <div class="right"><span id="st-render">engine render -</span><span id="st-seed">seed -</span></div>
+    <div class="right"><span id="st-saved">-</span><span id="st-render">engine render -</span><span id="st-seed">seed -</span></div>
   </footer>
 </div>
 <script type="module" src="daw.js"></script>

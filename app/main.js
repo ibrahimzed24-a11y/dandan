@@ -3,6 +3,7 @@
 // the disk where the user chose, and hand back the path.
 const { app, BrowserWindow, ipcMain, dialog } = require('electron');
 const fs = require('node:fs/promises');
+const os = require('node:os');
 const path = require('node:path');
 
 let win = null;
@@ -41,6 +42,71 @@ ipcMain.handle('save-wav', async (event, { suggestedName, bytes }) => {
   await fs.writeFile(filePath, Buffer.from(bytes));
   const stat = await fs.stat(filePath);
   return { saved: true, path: filePath, size: stat.size };
+});
+
+// Project files. The renderer owns the document; the main process only reads and
+// writes it, so a project is plain JSON on disk that can be diffed or repaired.
+function autosavePath() {
+  return path.join(app.getPath('userData'), 'autosave.dandan.json');
+}
+
+ipcMain.handle('project-save', async (event, { json, suggestedName, forceDialog }) => {
+  let target = autosavePath();
+  if (forceDialog) {
+    const { canceled, filePath } = await dialog.showSaveDialog(win, {
+      title: 'Save project',
+      defaultPath: suggestedName || 'untitled.dandan.json',
+      filters: [{ name: 'Dandan project', extensions: ['json'] }]
+    });
+    if (canceled || !filePath) return { saved: false };
+    target = filePath;
+  }
+  await fs.mkdir(path.dirname(target), { recursive: true });
+  await fs.writeFile(target, json, 'utf8');
+  const stat = await fs.stat(target);
+  return { saved: true, path: target, size: stat.size };
+});
+
+ipcMain.handle('project-autosave', async (event, { json }) => {
+  const target = autosavePath();
+  await fs.mkdir(path.dirname(target), { recursive: true });
+  await fs.writeFile(target, json, 'utf8');
+  return { saved: true, path: target };
+});
+
+ipcMain.handle('project-autoread', async () => {
+  try {
+    const json = await fs.readFile(autosavePath(), 'utf8');
+    return { found: true, json };
+  } catch {
+    return { found: false };
+  }
+});
+
+ipcMain.handle('project-open', async () => {
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+    title: 'Open project',
+    properties: ['openFile'],
+    filters: [{ name: 'Dandan project', extensions: ['json'] }]
+  });
+  if (canceled || !filePaths.length) return { opened: false };
+  const json = await fs.readFile(filePaths[0], 'utf8');
+  return { opened: true, path: filePaths[0], json };
+});
+
+ipcMain.handle('project-write-to', async (event, { json, path: target }) => {
+  await fs.mkdir(path.dirname(target), { recursive: true });
+  await fs.writeFile(target, json, 'utf8');
+  return { saved: true, path: target };
+});
+
+ipcMain.handle('project-read-from', async (event, { path: target }) => {
+  try {
+    const json = await fs.readFile(target, 'utf8');
+    return { found: true, json };
+  } catch {
+    return { found: false };
+  }
 });
 
 // The headless self-test cannot answer a save dialog, so it writes where it is
@@ -126,6 +192,27 @@ app.whenReady().then(async () => {
   // master ladder are evidence of playback rather than a still of a stopped app.
   // Drives the piano roll the way a person would, then reports what the project
   // holds, so the editor is checked by its effect rather than by its code.
+  if (process.env.DANDAN_STATE) {
+    win.webContents.once('did-finish-load', async () => {
+      await new Promise((r) => setTimeout(r, 1600));
+      const st = await win.webContents.executeJavaScript('window.dandanDawState()');
+      console.log('STATE', JSON.stringify(st));
+      app.quit();
+    });
+  }
+  if (process.env.DANDAN_UNDO_TEST) {
+    win.webContents.once('did-finish-load', async () => {
+      await new Promise((r) => setTimeout(r, 1200));
+      try {
+        const target = JSON.stringify(process.env.DANDAN_UNDO_TEST);
+        const result = await win.webContents.executeJavaScript(`window.dandanDawUndoTest(${target})`);
+        console.log('UNDOTEST', JSON.stringify(result));
+      } catch (err) {
+        console.log('UNDOTEST-ERROR', String(err));
+      }
+      app.quit();
+    });
+  }
   if (process.env.DANDAN_EDIT_TEST) {
     win.webContents.once('did-finish-load', async () => {
       await new Promise((r) => setTimeout(r, 1200));

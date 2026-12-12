@@ -1,7 +1,7 @@
 {
   "name": "dandan",
   "productName": "Dandan",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Dandan (GENESIS) generative music engine",
   "main": "main.js",
   "author": "Ibrahim Zid",

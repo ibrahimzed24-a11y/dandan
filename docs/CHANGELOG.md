@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.0 — The work survives the window closing
+
+Save, open, undo, redo and autosave. Every edit is bracketed so one drag is one undo step,
+and the document is written to disk immediately after each step rather than on a timer,
+because a timer loses the last edit exactly when someone closes the window.
+
+Checked by effect, not by the presence of a button: drawing a note takes the selected track
+from 40 notes to 41, undo returns it to 40, redo returns it to 41; a save and a read-back
+round-trip the same note counts; and a second launch of the app, with nothing else changed,
+opens with 41 notes and reports "autosaved".
+
+The project is plain JSON: version, tempo, signature, bars, key, scale, seed, click, and
+every track with its clips, notes and mixer settings.
+
 ## 0.2.0 — Dandan is a DAW now, and it plays
 
 He opened 0.1.0 and rejected it: a single faceplate with a play button is not a music

@@ -29,6 +29,158 @@ const TRACK_META = [
   { name: 'FX', sub: 'audio', color: '#7dd3fc' }
 ];
 
+// --- the document, and how it is remembered ---------------------------------
+
+// The document is what save writes and what undo restores. It holds everything a
+// person can change: tempo, signature, key, scale, seed, the click, and every
+// track with its notes, its clips and its mixer settings.
+function documentState() {
+  return {
+    version: 2,
+    bpm: state.bpm,
+    timeSig: state.timeSig,
+    bars: BARS,
+    key: state.key,
+    scale: state.scale,
+    seed: state.seed,
+    click: state.click,
+    tracks: state.tracks.map((t) => ({
+      id: t.id, name: t.name, sub: t.sub, color: t.color,
+      gain: t.gain, pan: t.pan, mute: t.mute, solo: t.solo,
+      segments: t.segments.map((s2) => ({ start: s2.start, length: s2.length })),
+      notes: t.notes.map((n) => ({ pitch: n.pitch, startBeat: n.startBeat, lengthBeats: n.lengthBeats, velocity: n.velocity }))
+    }))
+  };
+}
+
+function applyDocument(doc) {
+  if (!doc || !Array.isArray(doc.tracks)) return false;
+  state.bpm = doc.bpm ?? state.bpm;
+  state.timeSig = doc.timeSig ?? state.timeSig;
+  state.key = doc.key ?? state.key;
+  state.scale = doc.scale ?? state.scale;
+  state.seed = doc.seed ?? state.seed;
+  state.click = doc.click ?? state.click;
+  state.tracks = doc.tracks.map((t) => ({
+    id: t.id, name: t.name, sub: t.sub, color: t.color,
+    gain: t.gain ?? 0.7, pan: t.pan ?? 0, mute: !!t.mute, solo: !!t.solo,
+    segments: (t.segments || []).map((x) => ({ start: x.start, length: x.length })),
+    notes: (t.notes || []).map((n) => ({ ...n }))
+  }));
+  state.selected = Math.min(state.selected, state.tracks.length - 1);
+  return true;
+}
+
+const history = { past: [], future: [], pending: null };
+
+function snapshot() {
+  return JSON.stringify(documentState());
+}
+
+// Every edit is bracketed: beginEdit at the start of a gesture, commitEdit when it
+// ends. A drag is one undo step, not forty.
+function beginEdit() {
+  if (history.pending === null) history.pending = snapshot();
+}
+
+function commitEdit() {
+  if (history.pending === null) return;
+  const before = history.pending;
+  history.pending = null;
+  const after = snapshot();
+  if (before === after) return;
+  history.past.push(before);
+  if (history.past.length > 100) history.past.shift();
+  history.future.length = 0;
+  autosave();
+  drawHistory();
+}
+
+function undo() {
+  if (!history.past.length) return false;
+  const current = snapshot();
+  const previous = history.past.pop();
+  history.future.push(current);
+  applyDocument(JSON.parse(previous));
+  afterHistoryChange();
+  return true;
+}
+
+function redo() {
+  if (!history.future.length) return false;
+  const current = snapshot();
+  const next = history.future.pop();
+  history.past.push(current);
+  applyDocument(JSON.parse(next));
+  afterHistoryChange();
+  return true;
+}
+
+function afterHistoryChange() {
+  drawTracks(); drawLanes(); drawRoll(); drawMixer(); drawStatus();
+  post('project');
+  autosave();
+  drawHistory();
+}
+
+function drawHistory() {
+  const u = $('btn-undo');
+  const r = $('btn-redo');
+  if (u) u.classList.toggle('off', history.past.length === 0);
+  if (r) r.classList.toggle('off', history.future.length === 0);
+}
+
+// Written immediately, not on a timer: a timer loses the last edit when the
+// window closes right after it, which is exactly when someone closes a window.
+let autosavePromise = Promise.resolve({ saved: false });
+function autosave() {
+  autosavePromise = window.dandan.projectAutosave(snapshot()).then((res) => {
+    if (res && res.saved) $('st-saved').textContent = 'autosaved';
+    return res;
+  });
+  return autosavePromise;
+}
+window.dandanDawFlush = () => autosavePromise;
+
+async function saveProject(asNew = false) {
+  const res = await window.dandan.projectSave(snapshot(), 'dandan.dandan.json', asNew);
+  if (res && res.saved) {
+    state.projectPath = res.path;
+    $('st-saved').textContent = `saved ${res.path.split('/').pop()}`;
+  }
+  return res;
+}
+
+async function openProject() {
+  const res = await window.dandan.projectOpen();
+  if (!res || !res.opened) return false;
+  try {
+    applyDocument(JSON.parse(res.json));
+  } catch {
+    $('st-saved').textContent = 'that file is not a Dandan project';
+    return false;
+  }
+  history.past.length = 0;
+  history.future.length = 0;
+  state.projectPath = res.path;
+  afterHistoryChange();
+  $('st-saved').textContent = `opened ${res.path.split('/').pop()}`;
+  return true;
+}
+
+async function restoreAutosave() {
+  const res = await window.dandan.projectAutoRead();
+  if (!res || !res.found) return false;
+  try {
+    if (!applyDocument(JSON.parse(res.json))) return false;
+  } catch {
+    return false;
+  }
+  afterHistoryChange();
+  $('st-saved').textContent = 'restored your last session';
+  return true;
+}
+
 // --- the project -------------------------------------------------------------
 
 function buildTracks() {
@@ -193,7 +345,9 @@ function drawTracks() {
   col.querySelectorAll('.tb-btn[data-k]').forEach((b) => {
     b.addEventListener('click', () => {
       const t = state.tracks[Number(b.dataset.i)];
+      beginEdit();
       if (b.dataset.k === 'mute') t.mute = !t.mute; else t.solo = !t.solo;
+      commitEdit();
       drawTracks(); drawMixer(); post('project');
     });
   });
@@ -286,6 +440,7 @@ function wireClips() {
       e.stopPropagation();
       const track = state.tracks[Number(el.dataset.t)];
       const seg = track.segments[Number(el.dataset.c)];
+      beginEdit();
       const trimming = e.target.classList.contains('trim');
       const startX = e.clientX;
       const from = trimming ? { ...seg } : { ...seg };
@@ -304,6 +459,7 @@ function wireClips() {
       const up = () => {
         window.removeEventListener('mousemove', move);
         window.removeEventListener('mouseup', up);
+        commitEdit();
         post('project');
       };
       window.addEventListener('mousemove', move);
@@ -427,14 +583,17 @@ function wireRoll() {
       // Draw: a new note at the snapped beat, one sixteenth long, velocity from
       // the last one the user set.
       const velocity = state.lastVelocity ?? 0.8;
+      beginEdit();
       g.track.notes.push({ pitch, startBeat: beat, lengthBeats: SNAP, velocity });
       state.selectedNote = g.track.notes.length - 1;
+      commitEdit();
       drawRoll(); post('project');
       return;
     }
 
     const index = Number(noteEl.dataset.n);
     state.selectedNote = index;
+    beginEdit();
     const note = g.track.notes[index];
     const resizing = e.clientX > noteEl.getBoundingClientRect().right - 5;
     const from = { ...note };
@@ -454,6 +613,7 @@ function wireRoll() {
     const up = () => {
       window.removeEventListener('mousemove', move);
       window.removeEventListener('mouseup', up);
+      commitEdit();
       post('project');
     };
     window.addEventListener('mousemove', move);
@@ -468,6 +628,7 @@ function wireRoll() {
     const bar = e.target.closest('i[data-n]');
     if (!bar) return;
     const index = Number(bar.dataset.n);
+    beginEdit();
     const note = g.track.notes[index];
     const lane = $('roll-vel').getBoundingClientRect();
     const move = (ev) => {
@@ -479,6 +640,7 @@ function wireRoll() {
     const up = () => {
       window.removeEventListener('mousemove', move);
       window.removeEventListener('mouseup', up);
+      commitEdit();
       post('project');
     };
     window.addEventListener('mousemove', move);
@@ -489,8 +651,10 @@ function wireRoll() {
     if ((e.key === 'Delete' || e.key === 'Backspace') && state.selectedNote != null) {
       const track = state.tracks[state.selected];
       if (track && track.notes[state.selectedNote]) {
+        beginEdit();
         track.notes.splice(state.selectedNote, 1);
         state.selectedNote = null;
+        commitEdit();
         drawRoll(); post('project');
       }
     }
@@ -541,7 +705,9 @@ function drawMixer() {
   strips.querySelectorAll('.sbtns b[data-k]').forEach((b) => {
     b.addEventListener('click', () => {
       const t = state.tracks[Number(b.dataset.i)];
+      beginEdit();
       if (b.dataset.k === 'mute') t.mute = !t.mute; else t.solo = !t.solo;
+      commitEdit();
       drawMixer(); drawTracks(); post('project');
     });
   });
@@ -667,16 +833,24 @@ async function exportWav({ to = null } = {}) {
 // --- wiring ------------------------------------------------------------------
 
 function wire() {
+  $('btn-save').addEventListener('click', () => saveProject(true));
+  $('btn-open').addEventListener('click', () => openProject());
+  $('btn-undo').addEventListener('click', () => undo());
+  $('btn-redo').addEventListener('click', () => redo());
   $('btn-play').addEventListener('click', () => (state.playing ? stop() : play()));
   $('btn-stop').addEventListener('click', stop);
   $('btn-start').addEventListener('click', () => seekTo(0));
   $('tempo').addEventListener('change', (e) => {
+    beginEdit();
     state.bpm = Math.max(40, Math.min(300, Number(e.target.value) || 120));
+    commitEdit();
     post('tempo');
     drawLanes(); drawRoll(); drawStatus();
   });
   $('btn-click').addEventListener('click', () => {
+    beginEdit();
     state.click = !state.click;
+    commitEdit();
     $('btn-click').classList.toggle('on', state.click);
     post('project');
   });
@@ -703,6 +877,14 @@ function wire() {
   });
 
   window.addEventListener('keydown', (e) => {
+    const meta = e.metaKey || e.ctrlKey;
+    if (meta && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      e.shiftKey ? redo() : undo();
+      return;
+    }
+    if (meta && e.key.toLowerCase() === 's') { e.preventDefault(); saveProject(true); return; }
+    if (meta && e.key.toLowerCase() === 'o') { e.preventDefault(); openProject(); return; }
     if (e.code === 'Space') { e.preventDefault(); state.playing ? stop() : play(); }
     if (e.code === 'Home') seekTo(0);
   });
@@ -724,10 +906,49 @@ async function boot() {
   wire();
   wireRoll();
   await startAudio();
+  await restoreAutosave();
+  drawHistory();
   requestAnimationFrame(loop);
 }
 
 // Used by the build to photograph the thing while it is actually running.
+// Save, open and undo, checked by their effect on the document rather than by
+// the presence of a button.
+window.dandanDawUndoTest = async (path = null) => {
+  const idx = state.selected;
+  const before = state.tracks[idx].notes.length;
+  beginEdit();
+  state.tracks[idx].notes.push({ pitch: 60, startBeat: 0, lengthBeats: 0.25, velocity: 0.8 });
+  commitEdit();
+  const added = state.tracks[idx].notes.length;
+  undo();
+  const afterUndo = state.tracks[state.selected].notes.length;
+  redo();
+  const afterRedo = state.tracks[state.selected].notes.length;
+
+  let roundTrip = null;
+  let savedPath = null;
+  if (path) {
+    const json = snapshot();
+    const w = await window.dandan.projectWriteTo(json, path);
+    savedPath = w.path;
+    const r = await window.dandan.projectReadFrom(path);
+    const parsed = JSON.parse(r.json);
+    const counts = (doc) => doc.tracks.map((t) => t.notes.length).join(',');
+    roundTrip = counts(parsed) === counts(JSON.parse(snapshot()));
+  }
+  await autosave();
+  return { before, added, afterUndo, afterRedo, savedPath, roundTrip, undoSteps: history.past.length };
+};
+
+window.dandanDawState = () => ({
+  notes: state.tracks[state.selected]?.notes.length ?? -1,
+  tracks: state.tracks.length,
+  bpm: state.bpm,
+  undoSteps: history.past.length,
+  saved: document.getElementById('st-saved')?.textContent ?? ''
+});
+
 window.dandanDawNoteCount = () => (state.tracks[state.selected]?.notes.length ?? -1);
 window.dandanDawNotes = () => (state.tracks[state.selected]?.notes.slice(0, 6) ?? null);
 
