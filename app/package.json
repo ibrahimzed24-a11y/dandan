@@ -9,18 +9,36 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "dist:mac": "electron-builder --mac zip --x64"
+    "dist:mac": "electron-builder --mac zip --x64",
+    "test": "node --test"
   },
   "build": {
     "appId": "com.dandan.genesis",
     "productName": "Dandan",
-    "directories": { "output": "dist" },
-    "files": ["main.js", "src/**/*", "assets/**/*", "package.json"],
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
     "mac": {
-      "target": [{ "target": "zip", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "category": "public.app-category.music",
       "identity": null
     }
   },
-  "devDependencies": { "electron": "^33.2.0", "electron-builder": "^25.1.8" }
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  }
 }

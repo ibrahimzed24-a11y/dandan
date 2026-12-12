@@ -27,7 +27,7 @@ function createWindow() {
     }
   });
   win.once('ready-to-show', () => win.show());
-  win.loadFile(path.join(__dirname, 'src', 'index.html'));
+  win.loadFile(path.join(__dirname, 'src', 'daw', 'index.html'));
 }
 
 ipcMain.handle('save-wav', async (event, { suggestedName, bytes }) => {
@@ -53,12 +53,37 @@ ipcMain.handle('capture', async () => {
 
 app.whenReady().then(async () => {
   createWindow();
+  // The arrangement window's own headless check: open, play a moment, export the
+  // timeline to a WAV. The workflow runs this before it builds the dmg.
+  if (process.env.DANDAN_DAW_TEST) {
+    win.webContents.once('did-finish-load', async () => {
+      const result = await win.webContents.executeJavaScript('window.dandanDawSelfTest()');
+      await fs.writeFile(process.env.DANDAN_DAW_TEST, Buffer.from(result.bytes));
+      const stat = await fs.stat(process.env.DANDAN_DAW_TEST);
+      console.log('DAWTEST', JSON.stringify({ ...result.info, path: process.env.DANDAN_DAW_TEST, size: stat.size }));
+      app.quit();
+    });
+  }
   if (process.env.DANDAN_EXPORT_TEST) {
     win.webContents.once('did-finish-load', async () => {
       const result = await win.webContents.executeJavaScript('window.dandanSelfTest()');
       await fs.writeFile(process.env.DANDAN_EXPORT_TEST, Buffer.from(result.bytes));
       const stat = await fs.stat(process.env.DANDAN_EXPORT_TEST);
       console.log('SELFTEST', JSON.stringify({ ...result.info, path: process.env.DANDAN_EXPORT_TEST, size: stat.size }));
+      app.quit();
+    });
+  }
+  if (process.env.DANDAN_DUMP) {
+    win.webContents.once('did-finish-load', async () => {
+      await new Promise((r) => setTimeout(r, 1500));
+      const rects = await win.webContents.executeJavaScript(`(() => {
+        const pick = (sel) => [...document.querySelectorAll(sel)].map((el) => {
+          const r = el.getBoundingClientRect();
+          return { sel, cls: el.className, x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
+        });
+        return [...pick('.th'), ...pick('.th-top'), ...pick('.th .strip'), ...pick('.th .mini'), ...pick('.th .fader'), ...pick('.th .fader input'), ...pick('.track-headers')];
+      })()`);
+      console.log('DUMP', JSON.stringify(rects, null, 1));
       app.quit();
     });
   }
