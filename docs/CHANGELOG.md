@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.2.0 — Dandan is a DAW now, and it plays
+
+He opened 0.1.0 and rejected it: a single faceplate with a play button is not a music
+tool. The app is rebuilt as an arrangement window with the engine underneath it, built to
+the GENESIS shell reference: transport, seven tracks with clips, a piano roll, a mixer with
+a full Master strip and an inspector, and a mixdown that renders the timeline.
+
+The audio core is new (`app/src/audio/core.mjs`) and there is one renderer, used by both the
+AudioWorklet that plays and the offline pass that exports, so the WAV is what was heard and
+not a second interpretation. The worklet owns the clock; the UI asks it where playback is.
+
+Pinned by tests (11, `app/test/core.test.mjs`): a note lands on the exact sample the tempo
+says; a tempo change moves only later notes; seeking during playback is sample-identical to
+playing through, release tails included; a tempo change during playback hands over with no
+seam; mute and solo; the click; the WAV header; the master ceiling; and a note with no pitch
+is dropped instead of turning the mix into NaN, which is the bug that made the first export
+silent.
+
+Measured on the exported timeline: 768,000 frames, 16.000 s at 48 kHz, peak -6.84 dBFS,
+RMS -22.34 dBFS, correlation 0.996, zero clipped samples.
+
+What is not there yet: dragging a clip does not yet move its audio independently of its
+notes, there is no undo, no project save or open, no audio-file tracks, and no plugin host.
+`docs/KNOWN_ISSUES.md` item 94 lists the rest.
+
 ## 0.20.0 — There is a desktop app, and it makes a file on a Mac
 
 The engine now ships with the first version of Dandan as a desktop app: one window, pick a

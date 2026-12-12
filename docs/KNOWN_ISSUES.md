@@ -596,3 +596,15 @@ as working elsewhere in the repository.
     screen. The build is x64 only and unsigned; Apple silicon would run it under Rosetta.
     There is also no device selection, no MIDI in, and the export path is whatever the save
     dialog returns.
+
+94. **The arrangement window is a first version, and its editing is thin.** What works: the
+    transport, the click, a tempo change during playback, seeking, per-track mute, solo and
+    level, drawing a note in the piano roll, dragging and resizing a note, dragging a note's
+    velocity, dragging and trimming a clip, and a mixdown that renders the timeline. What is
+    missing and named here rather than implied: no undo and no redo, no project save or open,
+    clips cannot be split or duplicated, notes cannot be selected in groups or copied, the
+    velocity lane edits one note at a time, there is no audio-file track, no recording, no
+    automation, no sends or insert slots that do anything, no MIDI in, and no plugin host.
+    The per-track meters are measured from the track buffers, but only while the worklet is
+    running, so they read zero when stopped. The window is built for 1440x900 and holds at
+    1180x720; below that it does not reflow.

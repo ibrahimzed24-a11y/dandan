@@ -99,6 +99,33 @@ app.whenReady().then(async () => {
   }
   // Two pictures taken while the transport is running, so the playhead and the
   // master ladder are evidence of playback rather than a still of a stopped app.
+  // Drives the piano roll the way a person would, then reports what the project
+  // holds, so the editor is checked by its effect rather than by its code.
+  if (process.env.DANDAN_EDIT_TEST) {
+    win.webContents.once('did-finish-load', async () => {
+      await new Promise((r) => setTimeout(r, 1200));
+      try {
+        const result = await win.webContents.executeJavaScript(`(async () => {
+          const grid = document.getElementById('rollgrid');
+          const box = grid.getBoundingClientRect();
+          const before = window.dandanDawNoteCount();
+          grid.dispatchEvent(new MouseEvent('mousedown', {
+            clientX: box.left + box.width * 0.4,
+            clientY: box.top + box.height * 0.5,
+            bubbles: true
+          }));
+          await new Promise((r) => setTimeout(r, 150));
+          const after = window.dandanDawNoteCount();
+          const notes = window.dandanDawNotes();
+          return { before, after, notes };
+        })()`);
+        console.log('EDITTEST', JSON.stringify(result));
+      } catch (err) {
+        console.log('EDITTEST-ERROR', String(err));
+      }
+      app.quit();
+    });
+  }
   if (process.env.DANDAN_PLAY_CAPTURE) {
     win.webContents.once('did-finish-load', async () => {
       await new Promise((r) => setTimeout(r, 1200));

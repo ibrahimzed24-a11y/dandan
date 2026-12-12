@@ -238,3 +238,8 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 9px
   background: #14161a;
   pointer-events: none;
 }
+.tmeter { position: relative; }
+.tmeter span { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(180deg,#ff7a45,#e0b23a 45%,#4ade80 85%); }
+.meter2 span { height: 0; }
+.clip { cursor: grab; }
+.clip .trim { position: absolute; top: 0; right: 0; bottom: 0; width: 7px; cursor: ew-resize; background: linear-gradient(90deg, transparent, rgba(255,255,255,.10)); }

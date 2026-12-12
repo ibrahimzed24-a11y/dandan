@@ -95,7 +95,10 @@ class DandanProcessor extends AudioWorkletProcessor {
         type: 'position',
         frame: this.position,
         contextTime: currentTime,
-        playing: this.playing
+        playing: this.playing,
+        // Measured by the renderer, not estimated by the UI.
+        trackPeaks: this.engine.trackPeaks.slice(),
+        masterPeak: this.engine.masterPeak
       });
     }
     return true;

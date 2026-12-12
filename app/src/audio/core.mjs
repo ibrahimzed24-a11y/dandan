@@ -198,6 +198,8 @@ export class DandanEngine {
     this.clickPhase = 0;
     this.clickEnv = 0;
     this.trackBuffers = [];
+    this.trackPeaks = [];
+    this.masterPeak = 0;
     this.limiterGain = 1;
   }
 
@@ -292,12 +294,28 @@ export class DandanEngine {
 
     if (schedule.click.length) this.renderClick(outL, outR, frames, startFrame);
 
+    // Per-track peak, measured from the track's own buffer after its fader, so a
+    // meter on screen is the signal and not an impression of it.
+    for (let t = 0; t < schedule.tracks.length; t++) {
+      const buf = this.trackBuffers[t];
+      let peak = 0;
+      for (let i = 0; i < frames; i++) {
+        const a = buf[i] < 0 ? -buf[i] : buf[i];
+        if (a > peak) peak = a;
+      }
+      this.trackPeaks[t] = peak;
+    }
+
     // Master: gain, then a soft ceiling so a loud mix does not clip the device.
     const master = schedule.masterGain;
+    let masterPeak = 0;
     for (let i = 0; i < frames; i++) {
       outL[i] = softClip(outL[i] * master);
       outR[i] = softClip(outR[i] * master);
+      const a = Math.max(Math.abs(outL[i]), Math.abs(outR[i]));
+      if (a > masterPeak) masterPeak = a;
     }
+    this.masterPeak = masterPeak;
   }
 
   renderClick(outL, outR, frames, startFrame) {

@@ -28,11 +28,15 @@ jobs:
         working-directory: app
         run: npm ci --no-audit --no-fund
 
-      - name: Prove the app opens, generates and exports on a real Mac
+      - name: Run the audio core's own tests
+        working-directory: app
+        run: node --test
+
+      - name: Prove the app opens, plays the timeline and exports on a real Mac
         working-directory: app
         run: |
           mkdir -p evidence
-          DANDAN_EXPORT_TEST="$PWD/evidence/dandan-export.wav" ./node_modules/.bin/electron . --no-sandbox | tee evidence/selftest.log
+          DANDAN_DAW_TEST="$PWD/evidence/dandan-export.wav" ./node_modules/.bin/electron . --no-sandbox | tee evidence/selftest.log
           ls -la evidence
 
       - name: Check the exported file is a real WAV
@@ -40,10 +44,11 @@ jobs:
           file app/evidence/dandan-export.wav
           afinfo app/evidence/dandan-export.wav
 
-      - name: Screenshot the running window
+      - name: Screenshot the running window, and the transport while it plays
         working-directory: app
         run: |
           DANDAN_CAPTURE="$PWD/evidence/dandan-window.png" ./node_modules/.bin/electron . --no-sandbox
+          DANDAN_PLAY_CAPTURE="$PWD/evidence/playing" ./node_modules/.bin/electron . --no-sandbox
           ls -la evidence
 
       - name: Build the unsigned Intel x64 dmg and zip

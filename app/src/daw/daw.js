@@ -16,7 +16,7 @@ const state = {
   click: true, tracks: [], selected: 3, playing: false,
   position: 0, reportContextTime: 0,
   context: null, node: null, analyserL: null, analyserR: null,
-  blockFrames: 128, lastRender: null, zoom: 1
+  blockFrames: 128, lastRender: null, zoom: 1, trackPeaks: [], masterPeak: 0
 };
 
 const TRACK_META = [
@@ -43,14 +43,15 @@ function buildTracks() {
   const drums = withPitch(piece.drums.filter((h) => h.kind === 'kick' || h.kind === 'snare'));
   const hats = withPitch(piece.drums.filter((h) => h.kind === 'hat'));
 
+  const seg = (...pairs) => pairs.map(([start, length]) => ({ start, length }));
   const layers = [
-    { notes: toNotes(drums, 0.25), gain: 0.78, pan: 0, segments: [[0, 8]] },
-    { notes: toNotes(piece.bass, 0.45), gain: 0.66, pan: 0, segments: [[0, 4], [4, 4]] },
-    { notes: toNotes(hats, 0.1), gain: 0.58, pan: -0.18, segments: [[0, 2], [2, 2], [4, 2], [6, 2]] },
-    { notes: toNotes(piece.melody, 0.5), gain: 0.52, pan: 0.22, segments: [[0, 4], [4, 4]] },
-    { notes: toNotes(piece.melody.slice().reverse(), 0.5), gain: 0.48, pan: 0, segments: [[0, 8]] },
-    { notes: toNotes(piece.melody.slice(0, Math.ceil(piece.melody.length / 2)), 0.5), gain: 0.44, pan: 0, segments: [[0, 4], [4, 2]] },
-    { notes: toNotes(hats.filter((_, i) => i % 3 === 0), 0.1), gain: 0.40, pan: 0.35, segments: [[2, 2], [6, 2]] }
+    { notes: toNotes(drums, 0.25), gain: 0.78, pan: 0, segments: seg([0, 8]) },
+    { notes: toNotes(piece.bass, 0.45), gain: 0.66, pan: 0, segments: seg([0, 4], [4, 4]) },
+    { notes: toNotes(hats, 0.1), gain: 0.58, pan: -0.18, segments: seg([0, 2], [2, 2], [4, 2], [6, 2]) },
+    { notes: toNotes(piece.melody, 0.5), gain: 0.52, pan: 0.22, segments: seg([0, 4], [4, 4]) },
+    { notes: toNotes(piece.melody.slice().reverse(), 0.5), gain: 0.48, pan: 0, segments: seg([0, 8]) },
+    { notes: toNotes(piece.melody.slice(0, Math.ceil(piece.melody.length / 2)), 0.5), gain: 0.44, pan: 0, segments: seg([0, 4], [4, 2]) },
+    { notes: toNotes(hats.filter((_, i) => i % 3 === 0), 0.1), gain: 0.40, pan: 0.35, segments: seg([2, 2], [6, 2]) }
   ];
 
   return layers.map((layer, i) => ({
@@ -69,7 +70,7 @@ function project() {
     master: { gain: 0.9 },
     tracks: state.tracks.map((t) => ({
       id: t.id, gain: t.gain, pan: t.pan, mute: t.mute, solo: t.solo,
-      clips: t.segments.map(([start, length]) => ({
+      clips: t.segments.map(({ start, length }) => ({
         startBeat: start * state.timeSig[0],
         lengthBeats: length * state.timeSig[0],
         notes: t.notes
@@ -107,6 +108,8 @@ async function startAudio() {
       state.position = m.frame;
       state.reportContextTime = m.contextTime;
       state.playing = m.playing;
+      if (m.trackPeaks) state.trackPeaks = m.trackPeaks;
+      if (typeof m.masterPeak === 'number') state.masterPeak = m.masterPeak;
       $('btn-play').classList.toggle('on', state.playing);
     } else if (m.type === 'ended') {
       state.playing = false;
@@ -169,7 +172,7 @@ function drawTracks() {
     el.innerHTML = `
       <span class="cbar" style="background:${t.color};color:${t.color}"></span>
       <div class="tinfo"><div class="tname">${t.name}</div><div class="tsub">${t.sub}</div></div>
-      <div class="tmeter"></div>
+      <div class="tmeter"><span data-i="${i}"></span></div>
       <div class="trow2">
         <div class="tctl">
           <b class="tb-btn m${t.mute ? ' on' : ''}" data-i="${i}" data-k="mute">M</b>
@@ -225,15 +228,17 @@ function drawLanes() {
   state.tracks.forEach((t) => {
     const lane = document.createElement('div');
     lane.className = 'lane';
-    const clips = t.segments.map(([start, length]) => {
+    const clips = t.segments.map((seg, ci) => {
+      const { start, length } = seg;
       const left = `calc(${(start / BARS) * 100}% + 1px)`;
       const width = `calc(${(length / BARS) * 100}% - 3px)`;
       const label = length > 1 ? `${t.name} · ${start + 1}–${start + length}` : `${t.name} · ${start + 1}`;
       const startBeat = start * state.timeSig[0];
       const lenBeats = length * state.timeSig[0];
-      return `<div class="clip" style="--c:${t.color};left:${left};width:${width}">
+      return `<div class="clip" data-t="${state.tracks.indexOf(t)}" data-c="${ci}" style="--c:${t.color};left:${left};width:${width}">
         <span class="cbar2"></span><span class="cname">${label}</span>
         ${clipSvg(t.notes, startBeat, lenBeats, t.color)}
+        <span class="trim" title="Trim"></span>
       </div>`;
     }).join('');
     lane.innerHTML = clips;
@@ -269,7 +274,42 @@ function drawLanes() {
     ruler.insertBefore(span, ruler.querySelector('.zoom'));
   }
   $('loopband').style.width = '100%';
+  wireClips();
   drawPlayhead();
+}
+
+function wireClips() {
+  const barPx = () => $('lanes').getBoundingClientRect().width / BARS;
+
+  document.querySelectorAll('.clip').forEach((el) => {
+    el.addEventListener('mousedown', (e) => {
+      e.stopPropagation();
+      const track = state.tracks[Number(el.dataset.t)];
+      const seg = track.segments[Number(el.dataset.c)];
+      const trimming = e.target.classList.contains('trim');
+      const startX = e.clientX;
+      const from = trimming ? { ...seg } : { ...seg };
+      const px = barPx();
+      const move = (ev) => {
+        // Snap to the bar line while dragging; a clip that lands between bars is
+        // a clip the musician then has to fix by hand.
+        const deltaBars = Math.round(((ev.clientX - startX) / px) * 4) / 4;
+        if (trimming) {
+          seg.length = Math.max(0.25, Math.min(BARS - seg.start, from.length + deltaBars));
+        } else {
+          seg.start = Math.max(0, Math.min(BARS - seg.length, from.start + deltaBars));
+        }
+        drawLanes();
+      };
+      const up = () => {
+        window.removeEventListener('mousemove', move);
+        window.removeEventListener('mouseup', up);
+        post('project');
+      };
+      window.addEventListener('mousemove', move);
+      window.addEventListener('mouseup', up);
+    });
+  });
 }
 
 function drawPlayhead() {
@@ -327,7 +367,8 @@ function drawRoll() {
   host.innerHTML = '';
   const vel = $('roll-vel');
   vel.innerHTML = '';
-  for (const n of notes) {
+  for (let ni = 0; ni < notes.length; ni++) {
+    const n = notes[ni];
     const x = (n.startBeat / to) * 100;
     const w = Math.max(0.4, (n.lengthBeats / to) * 100);
     const y = (top - n.pitch) * rowH + 1;
@@ -335,13 +376,125 @@ function drawRoll() {
     const op = 0.55 + Math.min(1, n.velocity) * 0.45;
     const note = document.createElement('i');
     note.className = 'note';
+    note.dataset.n = String(ni);
     note.style.cssText = `left:${x}%;top:${y.toFixed(2)}px;width:${w}%;height:${Math.max(4, rowH - 2).toFixed(2)}px;background:linear-gradient(#bdb2ff,#7a66f2);opacity:${op.toFixed(2)}`;
     host.appendChild(note);
 
     const bar = document.createElement('i');
+    bar.dataset.n = String(ni);
     bar.style.cssText = `left:${x}%;height:${(Math.min(1, n.velocity) * 34 + 3).toFixed(1)}px;width:${Math.max(0.3, w * 0.55).toFixed(2)}%`;
     vel.appendChild(bar);
   }
+}
+
+// --- editing notes in the roll ----------------------------------------------
+
+const SNAP = 1 / 4; // a sixteenth, the grid the roll draws
+
+function rollGeometry() {
+  const box = $('rollgrid').getBoundingClientRect();
+  const track = state.tracks[state.selected];
+  const perBar = state.timeSig[0];
+  const to = ROLL_BARS * perBar;
+  const notes = track ? track.notes.filter((n) => n.startBeat < to) : [];
+  const pitches = notes.map((n) => n.pitch);
+  const lo = Math.min(...(pitches.length ? pitches : [60])) - 3;
+  const hi = Math.max(...(pitches.length ? pitches : [72])) + 3;
+  const rows = Math.min(36, hi - lo + 1);
+  const rowH = PR_H / rows;
+  return { box, track, perBar, to, hi, rows, rowH };
+}
+
+function beatFromX(x, box, to) {
+  const raw = ((x - box.left) / box.width) * to;
+  return Math.max(0, Math.min(to - SNAP, Math.round(raw / SNAP) * SNAP));
+}
+
+function pitchFromY(y, box, hi, rowH) {
+  return hi - Math.floor((y - box.top) / rowH);
+}
+
+function wireRoll() {
+  const grid = $('rollgrid');
+  grid.addEventListener('mousedown', (e) => {
+    const g = rollGeometry();
+    if (!g.track) return;
+    const noteEl = e.target.closest('.note');
+    const beat = beatFromX(e.clientX, g.box, g.to);
+    const pitch = pitchFromY(e.clientY, g.box, g.hi, g.rowH);
+
+    if (!noteEl) {
+      // Draw: a new note at the snapped beat, one sixteenth long, velocity from
+      // the last one the user set.
+      const velocity = state.lastVelocity ?? 0.8;
+      g.track.notes.push({ pitch, startBeat: beat, lengthBeats: SNAP, velocity });
+      state.selectedNote = g.track.notes.length - 1;
+      drawRoll(); post('project');
+      return;
+    }
+
+    const index = Number(noteEl.dataset.n);
+    state.selectedNote = index;
+    const note = g.track.notes[index];
+    const resizing = e.clientX > noteEl.getBoundingClientRect().right - 5;
+    const from = { ...note };
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const move = (ev) => {
+      const dBeats = Math.round(((ev.clientX - startX) / g.box.width) * g.to / SNAP) * SNAP;
+      if (resizing) {
+        note.lengthBeats = Math.max(SNAP, from.lengthBeats + dBeats);
+      } else {
+        note.startBeat = Math.max(0, from.startBeat + dBeats);
+        const dPitch = Math.round((startY - ev.clientY) / g.rowH);
+        note.pitch = Math.max(0, Math.min(127, from.pitch + dPitch));
+      }
+      drawRoll();
+    };
+    const up = () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+      post('project');
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  });
+
+  // Velocity lane: dragging a bar sets that note's velocity, which is the number
+  // the renderer multiplies by, so the edit is audible rather than cosmetic.
+  $('roll-vel').addEventListener('mousedown', (e) => {
+    const g = rollGeometry();
+    if (!g.track) return;
+    const bar = e.target.closest('i[data-n]');
+    if (!bar) return;
+    const index = Number(bar.dataset.n);
+    const note = g.track.notes[index];
+    const lane = $('roll-vel').getBoundingClientRect();
+    const move = (ev) => {
+      const v = 1 - (ev.clientY - lane.top) / lane.height;
+      note.velocity = Math.max(0.05, Math.min(1, v));
+      state.lastVelocity = note.velocity;
+      drawRoll();
+    };
+    const up = () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+      post('project');
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if ((e.key === 'Delete' || e.key === 'Backspace') && state.selectedNote != null) {
+      const track = state.tracks[state.selected];
+      if (track && track.notes[state.selectedNote]) {
+        track.notes.splice(state.selectedNote, 1);
+        state.selectedNote = null;
+        drawRoll(); post('project');
+      }
+    }
+  });
 }
 
 // --- mixer -------------------------------------------------------------------
@@ -362,7 +515,7 @@ function drawMixer() {
       <div class="ins"><span class="slot">${t.sub}</span><span class="slot empty">empty</span></div>
       <div class="knob"><i style="transform:rotate(${Math.round(t.pan * 135)}deg)"></i></div>
       <div class="sbody">
-        <div class="meter2"></div>
+        <div class="meter2"><span data-i="${i}"></span><span data-i="${i}"></span></div>
         <div class="vfader"><span class="fill" style="height:${pct}%"></span><span class="cap" style="bottom:calc(${pct}% - 6px)"></span></div>
       </div>
       <div class="sbtns"><b class="m${t.mute ? ' on' : ''}" data-i="${i}" data-k="mute">M</b><b class="s${t.solo ? ' on' : ''}" data-i="${i}" data-k="solo">S</b></div>
@@ -447,9 +600,32 @@ function drawMeters() {
   if (mdb) mdb.textContent = db === null ? '-inf dB' : `${db.toFixed(1)} dB`;
 }
 
+function pctOf(v) {
+  if (!v || v <= 0) return 0;
+  return Math.max(0, Math.min(100, ((20 * Math.log10(v) + 60) / 60) * 100));
+}
+
+function paintTrackMeters() {
+  const rows = document.querySelectorAll('.tmeter span[data-i]');
+  rows.forEach((el) => {
+    const v = state.trackPeaks[Number(el.dataset.i)] || 0;
+    el.style.height = `${pctOf(v)}%`;
+  });
+  document.querySelectorAll('.meter2 span[data-i]').forEach((el, idx) => {
+    const v = state.trackPeaks[Number(el.dataset.i)] || 0;
+    el.style.height = `${pctOf(v)}%`;
+  });
+  const msL = document.getElementById('ms-l');
+  const msR = document.getElementById('ms-r');
+  const m = pctOf(state.masterPeak);
+  if (msL) msL.style.height = `${m}%`;
+  if (msR) msR.style.height = `${m}%`;
+}
+
 function loop() {
   drawPlayhead();
   drawMeters();
+  paintTrackMeters();
   requestAnimationFrame(loop);
 }
 
@@ -546,11 +722,15 @@ async function boot() {
   drawMixer();
   drawStatus();
   wire();
+  wireRoll();
   await startAudio();
   requestAnimationFrame(loop);
 }
 
 // Used by the build to photograph the thing while it is actually running.
+window.dandanDawNoteCount = () => (state.tracks[state.selected]?.notes.length ?? -1);
+window.dandanDawNotes = () => (state.tracks[state.selected]?.notes.slice(0, 6) ?? null);
+
 window.dandanDawPlay = () => { seekTo(0); play(); return currentFrame(); };
 window.dandanDawPosition = () => Math.round(currentFrame());
 
