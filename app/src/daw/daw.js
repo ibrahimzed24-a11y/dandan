@@ -196,29 +196,25 @@ function drawTracks() {
   });
 }
 
-function clipPath(notes, startBeat, lengthBeats) {
-  // The clip's own notes, drawn as a waveform: for each column, the pitch and
-  // velocity envelope of whatever sounds at that moment.
-  const cols = 100;
+function clipSvg(notes, startBeat, lengthBeats, colour) {
+  // A miniature of the part, not a decoration: every block is one note, placed at
+  // its beat, as wide as it lasts, as high as its pitch, so a busy bar reads dense
+  // and a sparse one reads empty before anyone presses play.
   const rel = notes.filter((n) => n.startBeat >= startBeat && n.startBeat < startBeat + lengthBeats);
-  const lo = new Array(cols).fill(0.5);
-  const hi = new Array(cols).fill(0.5);
-  for (const n of rel) {
-    const x0 = Math.floor(((n.startBeat - startBeat) / lengthBeats) * cols);
-    const x1 = Math.max(x0 + 1, Math.ceil(((n.startBeat - startBeat + n.lengthBeats) / lengthBeats) * cols));
-    const h = Math.max(0.08, Math.min(1, n.velocity));
-    for (let x = Math.max(0, x0); x < Math.min(cols, x1); x++) {
-      lo[x] = Math.min(lo[x], 0.5 - h / 2);
-      hi[x] = Math.max(hi[x], 0.5 + h / 2);
-    }
-  }
-  const top = [], bot = [];
-  for (let i = 0; i < cols; i++) {
-    const x = (i / (cols - 1)) * 100;
-    top.push(`${x.toFixed(2)},${(15 - hi[i] * 14).toFixed(2)}`);
-    bot.push(`${x.toFixed(2)},${(15 - lo[i] * 14).toFixed(2)}`);
-  }
-  return 'M' + top.join(' L') + ' L' + bot.reverse().join(' L') + ' Z';
+  if (!rel.length) return '';
+  const lo = Math.min(...rel.map((n) => n.pitch));
+  const hi = Math.max(...rel.map((n) => n.pitch));
+  const span = Math.max(1, hi - lo);
+  const rows = 20;
+  const parts = rel.map((n) => {
+    const x = ((n.startBeat - startBeat) / lengthBeats) * 100;
+    const w = Math.max(0.35, (n.lengthBeats / lengthBeats) * 100);
+    const y = 27 - ((n.pitch - lo) / span) * rows;
+    const h = Math.max(2.2, Math.min(3.4, 30 / Math.max(4, rel.length / 3)));
+    const op = 0.5 + Math.min(1, n.velocity) * 0.5;
+    return `<rect x="${x.toFixed(2)}" y="${(y - h / 2).toFixed(2)}" width="${w.toFixed(2)}" height="${h.toFixed(2)}" rx="0.6" fill="${colour}" opacity="${op.toFixed(2)}"/>`;
+  }).join('');
+  return `<svg viewBox="0 0 100 30" preserveAspectRatio="none">${parts}</svg>`;
 }
 
 function drawLanes() {
@@ -237,7 +233,7 @@ function drawLanes() {
       const lenBeats = length * state.timeSig[0];
       return `<div class="clip" style="--c:${t.color};left:${left};width:${width}">
         <span class="cbar2"></span><span class="cname">${label}</span>
-        <svg viewBox="0 0 100 30" preserveAspectRatio="none"><path d="${clipPath(t.notes, startBeat, lenBeats)}"/></svg>
+        ${clipSvg(t.notes, startBeat, lenBeats, t.color)}
       </div>`;
     }).join('');
     lane.innerHTML = clips;
@@ -245,10 +241,22 @@ function drawLanes() {
   });
 
   const grid = $('grid');
+  const laneHeight = state.tracks.length * 70;
   grid.style.backgroundImage =
     `repeating-linear-gradient(to right, rgba(255,255,255,.10) 0 1px, transparent 1px ${barw.toFixed(1)}px),` +
-    `repeating-linear-gradient(to right, rgba(255,255,255,.04) 0 1px, transparent 1px ${(barw / 4).toFixed(2)}px),` +
-    `repeating-linear-gradient(to bottom, rgba(0,0,0,.35) 0 1px, transparent 1px 70px)`;
+    `repeating-linear-gradient(to right, rgba(255,255,255,.04) 0 1px, transparent 1px ${(barw / 4).toFixed(2)}px)`;
+  grid.style.backgroundSize = `auto auto, auto auto, auto ${laneHeight}px`;
+  grid.style.height = `${laneHeight}px`;
+
+  // Below the last lane there is no grid at all, only the place a new track goes.
+  let add = document.getElementById('addtrack');
+  if (!add) {
+    add = document.createElement('div');
+    add.id = 'addtrack';
+    add.textContent = '+ add a track';
+    $('lanes').appendChild(add);
+  }
+  add.style.top = `${laneHeight}px`;
   $('tl').style.setProperty('--barw', `${barw.toFixed(1)}px`);
 
   const ruler = $('ruler');
@@ -541,6 +549,10 @@ async function boot() {
   await startAudio();
   requestAnimationFrame(loop);
 }
+
+// Used by the build to photograph the thing while it is actually running.
+window.dandanDawPlay = () => { seekTo(0); play(); return currentFrame(); };
+window.dandanDawPosition = () => Math.round(currentFrame());
 
 window.dandanDawSelfTest = async (writeTo = null) => {
   if (!state.node) await startAudio();

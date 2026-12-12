@@ -97,6 +97,26 @@ app.whenReady().then(async () => {
       app.quit();
     });
   }
+  // Two pictures taken while the transport is running, so the playhead and the
+  // master ladder are evidence of playback rather than a still of a stopped app.
+  if (process.env.DANDAN_PLAY_CAPTURE) {
+    win.webContents.once('did-finish-load', async () => {
+      await new Promise((r) => setTimeout(r, 1200));
+      await win.webContents.executeJavaScript('window.dandanDawPlay()');
+      await new Promise((r) => setTimeout(r, 1400));
+      const first = await win.webContents.capturePage();
+      const p1 = `${process.env.DANDAN_PLAY_CAPTURE}-1.png`;
+      await fs.writeFile(p1, first.toPNG());
+      const f1 = await win.webContents.executeJavaScript('window.dandanDawPosition()');
+      await new Promise((r) => setTimeout(r, 2600));
+      const second = await win.webContents.capturePage();
+      const p2 = `${process.env.DANDAN_PLAY_CAPTURE}-2.png`;
+      await fs.writeFile(p2, second.toPNG());
+      const f2 = await win.webContents.executeJavaScript('window.dandanDawPosition()');
+      console.log('PLAYCAPTURE', JSON.stringify({ p1, f1, p2, f2 }));
+      app.quit();
+    });
+  }
   if (process.env.DANDAN_CAPTURE) {
     win.webContents.once('did-finish-load', async () => {
       await new Promise((resolve) => setTimeout(resolve, 2500));

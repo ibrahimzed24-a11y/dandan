@@ -229,3 +229,12 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 9px
 #roll-notes { position: absolute; inset: 0; }
 #roll-notes .note { position: absolute; border-radius: 2px; }
 .vbars i { width: 2px; }
+
+#addtrack {
+  position: absolute; left: 0; right: 0; height: 44px;
+  display: flex; align-items: center; padding-left: 14px;
+  font-size: 9px; letter-spacing: .14em; color: #4d545d;
+  border-top: 1px dashed rgba(255,255,255,.07);
+  background: #14161a;
+  pointer-events: none;
+}
