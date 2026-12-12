@@ -60,6 +60,31 @@ ipcMain.handle('capture', async () => {
   return out;
 });
 
+
+// The window on a CI runner is clamped to the runner's screen, so a plain
+// capturePage comes back cropped. The devtools protocol renders the page at its
+// real 1440 width and screenshots beyond the visible viewport instead.
+async function captureWindow(target) {
+  let png = null;
+  try {
+    const dbg = win.webContents.debugger;
+    if (!dbg.isAttached()) dbg.attach('1.3');
+    await dbg.sendCommand('Emulation.setDeviceMetricsOverride', {
+      width: 1440, height: 1030, deviceScaleFactor: 1, mobile: false
+    });
+    await new Promise((r) => setTimeout(r, 500));
+    const shot = await dbg.sendCommand('Page.captureScreenshot', {
+      format: 'png', captureBeyondViewport: true, fromSurface: true
+    });
+    png = Buffer.from(shot.data, 'base64');
+  } catch (err) {
+    console.log('CAPTURE-FALLBACK', String(err));
+  }
+  if (!png) png = (await win.webContents.capturePage()).toPNG();
+  await fs.writeFile(target, png);
+  return target;
+}
+
 app.whenReady().then(async () => {
   createWindow();
   // The arrangement window's own headless check: open, play a moment, export the
@@ -131,14 +156,12 @@ app.whenReady().then(async () => {
       await new Promise((r) => setTimeout(r, 1200));
       await win.webContents.executeJavaScript('window.dandanDawPlay()');
       await new Promise((r) => setTimeout(r, 1400));
-      const first = await win.webContents.capturePage();
       const p1 = `${process.env.DANDAN_PLAY_CAPTURE}-1.png`;
-      await fs.writeFile(p1, first.toPNG());
+      await captureWindow(p1);
       const f1 = await win.webContents.executeJavaScript('window.dandanDawPosition()');
       await new Promise((r) => setTimeout(r, 2600));
-      const second = await win.webContents.capturePage();
       const p2 = `${process.env.DANDAN_PLAY_CAPTURE}-2.png`;
-      await fs.writeFile(p2, second.toPNG());
+      await captureWindow(p2);
       const f2 = await win.webContents.executeJavaScript('window.dandanDawPosition()');
       console.log('PLAYCAPTURE', JSON.stringify({ p1, f1, p2, f2 }));
       app.quit();
@@ -147,31 +170,12 @@ app.whenReady().then(async () => {
   if (process.env.DANDAN_CAPTURE) {
     win.webContents.once('did-finish-load', async () => {
       await new Promise((resolve) => setTimeout(resolve, 2500));
-      // capturePage() returns whatever the window actually got, and macOS clamps a
-      // window to the screen, so on a 1024-wide CI runner the picture came back
-      // cropped. The devtools protocol can render the page at its real size and
-      // screenshot beyond the visible viewport, which is the faceplate at 1440.
-      let png = null;
-      try {
-        const dbg = win.webContents.debugger;
-        if (!dbg.isAttached()) dbg.attach('1.3');
-        await dbg.sendCommand('Emulation.setDeviceMetricsOverride', {
-          width: 1440, height: 1030, deviceScaleFactor: 1, mobile: false
-        });
-        await new Promise((resolve) => setTimeout(resolve, 800));
-        const shot = await dbg.sendCommand('Page.captureScreenshot', {
-          format: 'png', captureBeyondViewport: true, fromSurface: true
-        });
-        png = Buffer.from(shot.data, 'base64');
-      } catch (err) {
-        console.log('CAPTURE-FALLBACK', String(err));
-      }
-      if (!png) png = (await win.webContents.capturePage()).toPNG();
-      await fs.writeFile(process.env.DANDAN_CAPTURE, png);
-      console.log('CAPTURE', process.env.DANDAN_CAPTURE, png.length);
+      await captureWindow(process.env.DANDAN_CAPTURE);
+      console.log('CAPTURE', process.env.DANDAN_CAPTURE);
       app.quit();
     });
   }
+
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
